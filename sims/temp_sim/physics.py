@@ -16,6 +16,8 @@ import threading
 from collections import deque
 from datetime import timedelta
 
+RATE_WINDOW_SEC = 600   # cửa sổ tính tốc độ thay đổi nhiệt độ: 10 phút mô phỏng
+
 # Cấu hình vật lý mặc định cho từng khu (khớp ngưỡng tmin/tmax trong data/zones.csv)
 ZONE_SPECS = {
     "DRY": {
@@ -188,9 +190,11 @@ class ZoneThermalState:
         t = round(self.temp, 2)
         h = round(self.hum, 1)
 
-        # Lấy tối đa 30 điểm gần nhất (hoặc cửa sổ 15 phút mô phỏng)
-        recent = list(self.history)[-30:]
-        pts = [(p["epoch"], p["temp"]) for p in recent]
+        # Hồi quy trên 10 phút mô phỏng gần nhất (không theo số điểm): mỗi nhịp là 1 giây thật, ở x60 thì
+        # 30 điểm = 30 phút, sự cố vừa xảy ra bị phần còn ổn định kéo tốc độ xuống, dự báo đến quá muộn.
+        hist = list(self.history)
+        last = hist[-1]["epoch"] if hist else 0.0
+        pts = [(p["epoch"], p["temp"]) for p in hist if p["epoch"] >= last - RATE_WINDOW_SEC]
         rate = _linear_slope_per_min(pts)
 
         eta_min = None
