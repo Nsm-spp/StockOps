@@ -225,6 +225,24 @@ tr.pick[aria-selected="true"] { background: var(--primary-bg); }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 .toast.err { background: var(--bad); }
 
+/* ----- Nhiệt độ kho sống trong thanh bên trái (climate.js, 1 giây/lần) ----- */
+.side-cl { padding: 4px 0 10px; border-bottom: 1px solid var(--side-line); }
+.side-cl[hidden] { display: none; }
+.side-cl .gh { display: flex; align-items: center; justify-content: space-between; margin: 12px 20px 6px; font-size: .75rem; font-weight: 600;
+               letter-spacing: .04em; text-transform: uppercase; color: var(--side-accent); }
+.side-cl .st { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--side-muted); }
+.side-cl .st.live { color: #7ee2a8; }
+.side-cl .st.live::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
+                            background: currentColor; vertical-align: 1px; animation: pulse 1.3s ease-in-out infinite; }
+.side-cl .cl { display: grid; grid-template-columns: 40px 1fr 24px; align-items: center; gap: 6px; padding: 3px 20px;
+               font-size: .8125rem; color: var(--side-text); font-variant-numeric: tabular-nums; }
+.side-cl .cl b { font-weight: 500; color: var(--side-muted); }
+.side-cl .cl .t { text-align: right; font-weight: 500; }
+.side-cl .cl i { font-style: normal; text-align: center; color: var(--side-muted); font-size: .75rem; }
+.side-cl .cl.soon .t, .side-cl .cl.soon i { color: var(--side-accent); }   /* sắp vượt ngưỡng */
+.side-cl .cl.bad .t, .side-cl .cl.bad i { color: var(--side-bad); }       /* ngoài ngưỡng */
+.side-cl .cl.lost .t { color: var(--side-muted); font-style: italic; }       /* mất tín hiệu: đang là giá trị ổn định */
+
 /* ----- Cảnh báo đang mở trong thanh bên trái (alerts.js) ----- */
 .side-al { padding: 4px 0 12px; border-bottom: 1px solid var(--side-line); }
 .side-al[hidden] { display: none; }
@@ -260,7 +278,7 @@ tr.pick[aria-selected="true"] { background: var(--primary-bg); }
 
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
 .skel { height: 128px; border-radius: var(--r); background: var(--raised); margin-bottom: 16px; animation: pulse 1.3s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .5; } }   /* chỉ chạy trong lúc chờ tải dữ liệu */
+@keyframes pulse { 50% { opacity: .5; } }   /* khung chờ tải dữ liệu, chấm "Trực tiếp" của ô nhiệt độ */
 
 @media (max-width: 900px) {
   .pops { left: 50%; }   /* thanh bên đã ẩn: canh giữa màn hình */

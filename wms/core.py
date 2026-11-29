@@ -267,12 +267,15 @@ def settle_now():
 
 def climate(con):
     """Nhiệt độ sống từng khu cho ô nhiệt độ ở thanh bên (hỏi mỗi giây).
-    state: live = đang nhận số đo, lost = mất tín hiệu (đang dùng giá trị ổn định), none = chưa có cảm biến."""
+    state: live = đang nhận số đo, lost = mất tín hiệu (đang dùng giá trị ổn định), none = chưa có cảm biến.
+    level: màu hiển thị do máy chủ tính để luật nằm 1 chỗ: bad (ngoài ngưỡng), soon (sắp vượt, xem soon()), lost, ok."""
     out = []
     for z in rows(con, "SELECT code, name, temp, hum, tmin, tmax FROM zones ORDER BY rowid"):
         st = "live" if z["code"] in SEEN else "lost" if z["code"] in GONE else "none"
         tr = TREND.get(z["code"])
         z["rate"] = tr[0] if st == "live" and tr and time.monotonic() - tr[1] <= FRESH else None
+        z["level"] = ("lost" if st == "lost" else "bad" if not z["tmin"] <= z["temp"] <= z["tmax"]
+                      else "soon" if soon(z) else "ok")
         out.append({**z, "state": st})
     return out
 

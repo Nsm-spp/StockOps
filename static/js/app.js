@@ -12,6 +12,7 @@ import { page as vision } from "./features/vision.js";
 import { loginPage, userBox } from "./features/auth.js";
 import { mountChat } from "./chat.js";
 import { mountAlerts } from "./alerts.js";
+import { mountClimate } from "./climate.js";
 
 // Danh sách chức năng. Thêm feature mới: import ở trên rồi thêm vào đây.
 // perm: các quyền mở được trang (có 1 trong số đó là đủ), khai báo ở cuối mỗi file feature.
@@ -62,6 +63,7 @@ async function start() {
   sideMenu();
   startRouter(PAGES, home, GROUPS);      // bắt đầu điều hướng
   if (can("chat.use")) mountChat();      // khung chat góc phải dưới (xem chat.js)
+  if (can("dash.view")) mountClimate();  // ô nhiệt độ sống ở thanh bên, 1 giây/lần (xem climate.js)
   if (can("alert.view")) mountAlerts();  // cảnh báo nổi + thanh bên, chỉ admin và lưu kho (xem alerts.js)
 }
 start();

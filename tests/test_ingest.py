@@ -168,7 +168,7 @@ class TestIngest(unittest.TestCase):
         self.assertIn("temp:CHL", self.alerts())
         self.silent()
         z = self.climate()["CHL"]
-        self.assertEqual((z["state"], z["temp"], z["rate"]), ("lost", 5.0, None))   # giữa ngưỡng 2..8
+        self.assertEqual((z["state"], z["temp"], z["rate"], z["level"]), ("lost", 5.0, None, "lost"))   # giữa ngưỡng 2..8
         self.assertEqual(self.zone()[0], 5.0)   # ghi vào database, Dashboard / Kvis / Sơ đồ kho cùng thấy
         ks = self.alerts()
         self.assertNotIn("temp:CHL", ks)
@@ -199,7 +199,12 @@ class TestIngest(unittest.TestCase):
         con.close()
         self.post({"readings": [one(temp=4.4, hum=70.0, rate_c_per_min=-0.05)]})
         z = self.climate("soan01")["CHL"]
-        self.assertEqual((z["temp"], z["hum"], z["tmin"], z["tmax"], z["rate"], z["state"]), (4.4, 70.0, 2.0, 8.0, -0.05, "live"))
+        self.assertEqual((z["temp"], z["hum"], z["tmin"], z["tmax"], z["rate"], z["state"], z["level"]),
+                         (4.4, 70.0, 2.0, 8.0, -0.05, "live", "ok"))   # (2 - 4.4) / -0.05 = 48 phút: chưa "sắp vượt"
+        self.post({"readings": [one(temp=7.2, rate_c_per_min=0.1)]})
+        self.assertEqual(self.climate()["CHL"]["level"], "soon")
+        self.post({"readings": [one(temp=8.4)]})
+        self.assertEqual(self.climate()["CHL"]["level"], "bad")
         self.assertEqual(self.app.test_client().get("/api/climate").status_code, 401)
 
     def test_backfill_khong_dung_vao_zones(self):
