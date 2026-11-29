@@ -228,6 +228,7 @@ StockOps/
 ### Rủi ro nhiệt độ: luật + ngoại suy xu hướng (chưa cần ML)
 - **Role:** "Kho mát đang tăng 0.2°C/phút, dự kiến vượt 8°C sau ~12 phút" = hồi quy tuyến tính trên 30 phút gần nhất + z-score trượt để phát hiện bất thường.
 - **Why now:** đơn giản, giải thích được, hữu ích ngay. Isolation Forest để sau.
+- **Đang có (2026-11-29, ADR-021):** dùng tốc độ °C/phút cảm biến gửi kèm; StockOps tự tính số phút tới ngưỡng `tmin/tmax` (`core.soon`) và báo "sắp vượt" khi ≤ 15 phút. Hồi quy trên lịch sử phía máy chủ làm khi có bảng `sensor_readings`.
 
 ### Agent "Kvis": 1 LLM + tool calling, tự viết vòng lặp (~100 dòng)
 - **Role:** "AI tổng quản". Các "AI con" (dự báo, cảnh báo, tồn kho, tài liệu) là **tool** — hàm Python xác định, không phải LLM riêng.
@@ -405,6 +406,12 @@ StockOps/
 - **Tradeoff:** chưa có lịch sử để vẽ biểu đồ hay train ML; giờ trong `ts` của simulator (chạy x60) chưa dùng tới; 1 khóa chung cho mọi nguồn.
 - **Revisit when:** gộp xong `kvis-a1` (thêm migration `011` cho `sensor_readings`, nhận cả backfill), hoặc có ≥ 2 nguồn cần khóa riêng.
 
+### ADR-021: Dự báo sớm nhiệt độ bằng tốc độ cảm biến gửi, giữ trong bộ nhớ
+- **Choice:** ingest nhận thêm `rate_c_per_min` (tùy chọn); `core.TREND` giữ tốc độ + lúc nhận của lần gửi gần nhất mỗi khu. `core.soon()` tính số phút tới ngưỡng bằng `tmin/tmax` của StockOps (không dùng ETA cảm biến tự tính); khu còn trong ngưỡng mà ≤ 15 phút nữa sẽ ra khỏi ngưỡng thì `get_alerts()` thêm cảnh báo `soon:<khu>` mức cao (nổi màu vàng). Tốc độ < 0,02°C/phút coi như đứng yên; quá 60 giây không nhận số mới thì bỏ dự báo. Giao diện hỏi `/api/alerts` mỗi 3 giây; cảnh báo phải mất quá 60 giây rồi quay lại mới nổi lại.
+- **Why:** chủ dự án cần biết trước khi hàng lạnh bị hỏng, không đợi vượt ngưỡng. temp_sim đã tự tính tốc độ mỗi giây; bảng lịch sử để máy chủ tự hồi quy phải chờ migration `011` (sau `kvis-a1`). Khoảng đệm 60 giây tránh nổi liên tục khi số dao động quanh mốc.
+- **Tradeoff:** mất dự báo khi khởi động lại (có lại sau 1 giây nếu cảm biến còn gửi); mỗi tiến trình giữ bản riêng (đúng với waitress 1 tiến trình, ADR-017; gunicorn nhiều worker sẽ lệch nhau); cảm biến không tự tính tốc độ (ESP32 đơn giản) thì không có dự báo; "phút" là phút theo đồng hồ cảm biến (simulator x60 thì nhanh gấp 60 lần ngoài đời).
+- **Revisit when:** có bảng `sensor_readings` (máy chủ tự tính tốc độ từ lịch sử, bỏ `TREND`), hoặc chạy nhiều tiến trình app.
+
 ## Lộ trình triển khai (các bước)
 
 Mỗi phase có **tiêu chí xong** — chưa đạt thì không sang phase sau.
@@ -483,6 +490,7 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | 2026-11-28 | Tách bản chạy thật khỏi thư mục dev | ADR-019; `E:\StockOps-live`, `capnhat.ps1`/`.bat`, `server.py --log`, task chạy bằng tài khoản người dùng; dev chạy cổng 5001; Cloudflare Browser Cache TTL = Respect Existing Headers |
 | 2026-11-29 | Menu dọc bên trái, cảnh báo nổi cho admin và lưu kho | Spec `docs/superpowers/specs/2026-11-29-menu-trai-canh-bao-noi-design.md`; thanh bên chia nhóm (`GROUPS` trong `app.js`); `core.get_alerts()` thêm `key`; `GET /api/alerts` quyền `alert.view`; `static/js/alerts.js` hỏi mỗi 5 giây, cảnh báo mức cao nổi 8 giây rồi vào thanh bên, hết lỗi thì tự mất; `tests/test_alerts.py` |
 | 2026-11-29 | Cổng ingest bản tối thiểu, nối `temp_sim` | ADR-020; `roles.KEYED`, `guard()` kiểm `X-Ingest-Key`; `core.set_climate()`; `features/ingest.py`; `tests/test_ingest.py` |
+| 2026-11-29 | Dự báo sớm nhiệt độ | ADR-021; `core.TREND`, `core.soon()`, cảnh báo `soon:<khu>` nổi màu vàng; `/api/alerts` hỏi mỗi 3 giây; nổi lại sau khi mất > 60 giây |
 
 ---
 To update, run `/planfirst` again.

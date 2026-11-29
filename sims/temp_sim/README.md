@@ -34,6 +34,8 @@ Khi bật đẩy tự động hoặc bấm **Gửi ngay 1 nhịp**, simulator g�
   `401` sai hoặc thiếu khóa; `403` máy chủ chưa đặt `INGEST_KEY` (cổng đang tắt); `400` dữ liệu sai (khu lạ, thiếu `temp`/`hum`,
   không phải số, ngoài khoảng đo, quá 500 bản ghi) hoặc là dữ liệu lịch sử (`source` kết thúc bằng `backfill`: bản hiện tại chưa lưu lịch sử).
   Một lô có 1 bản ghi sai thì cả lô bị từ chối. Cũng nhận 1 bản ghi lẻ `{zone, temp, hum}` (cho ESP32).
+- **Dự báo sớm:** StockOps dùng `rate_c_per_min` (°C/phút) để tính số phút tới ngưỡng của khu; còn ≤ 15 phút thì báo "Sắp vượt ngưỡng".
+  Không gửi trường này thì không có dự báo. `eta_breach_min`, `status`, `events` hiện chưa dùng.
 - **Body:**
 
 ```json

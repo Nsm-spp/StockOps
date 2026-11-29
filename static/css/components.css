@@ -238,6 +238,7 @@ tr.pick[aria-selected="true"] { background: var(--primary-bg); }
 .side-al .sa:hover { background: rgba(255, 255, 255, .14); }
 .side-al .sa i { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--side-accent); }
 .side-al .sa.high i { background: var(--side-bad); }
+.side-al .sa.soon i { background: var(--side-accent); }   /* sắp vượt ngưỡng (dự báo): vàng */
 .side-al .sa.new { background: rgba(245, 185, 74, .35); transition: none; }   /* vừa từ thông báo nổi chuyển vào */
 .side-al .more { margin: 4px 20px 0; padding: 4px 0; border: 0; background: none; color: var(--side-muted); font: inherit; font-size: .8125rem; cursor: pointer; }
 .side-al .more:hover { color: #fff; text-decoration: underline; }
@@ -253,6 +254,7 @@ tr.pick[aria-selected="true"] { background: var(--primary-bg); }
 .pop .tx b { display: block; }
 .pop .tx span { display: block; color: var(--text-2); font-size: .875rem; }
 .pop .bar { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--bad); transform-origin: left; animation: pop-bar 8s linear forwards; }
+.pop.warn .sign, .pop.warn .bar { background: var(--warn); }   /* "Sắp vượt ngưỡng": vàng, phân biệt với đã vượt (đỏ) */
 @keyframes pop-in { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes pop-bar { to { transform: scaleX(0); } }   /* đếm lùi 8 giây, khớp SHOW trong alerts.js */
 

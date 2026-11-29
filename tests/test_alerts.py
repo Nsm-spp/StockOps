@@ -12,7 +12,7 @@ from wms.db import lock
 from wms.users import set_password
 
 PW = secrets.token_urlsafe(12)   # mật khẩu thử, sinh ngẫu nhiên mỗi lần chạy
-KEY = re.compile(r"^(temp|cap):[A-Z0-9]+$|^expiry:\S+$|^stock:\S+$")
+KEY = re.compile(r"^(temp|cap|soon):[A-Z0-9]+$|^expiry:\S+$|^stock:\S+$")
 
 
 class TestAlerts(unittest.TestCase):
