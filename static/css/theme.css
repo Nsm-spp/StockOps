@@ -27,6 +27,15 @@
   --bar: #a3a3aa;            /* thanh phụ trong biểu đồ */
   --s1: #2f62d6; --s2: #0d9488;   /* 2 màu chuỗi số liệu: Nhập, Xuất (khác màu trạng thái) */
 
+  /* --- Thanh bên trái và thanh trên: nền xanh đậm, chữ sáng, điểm nhấn vàng cam --- */
+  --side: #123a7a;                      /* nền thanh bên, thanh trên */
+  --side-2: rgba(255, 255, 255, .08);   /* nền mục khi rê chuột, mục đang mở, ô cảnh báo */
+  --side-line: rgba(255, 255, 255, .12);   /* viền mảnh trên nền đậm */
+  --side-text: #e6eefc;                 /* chữ trên nền đậm */
+  --side-muted: #a9bde3;                /* chữ phụ trên nền đậm */
+  --side-accent: #f5b94a;               /* tiêu đề nhóm menu, mục đang mở */
+  --side-w: 248px;                      /* bề rộng thanh bên */
+
   --shadow: 0 8px 24px rgba(0, 0, 0, .1);   /* chỉ cho lớp nổi: hộp thoại, chat, toast */
 
   --r: 12px;                 /* bo góc thẻ */

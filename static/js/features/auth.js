@@ -25,9 +25,9 @@ export function loginPage(view) {
   };
 }
 
-// Nút tài khoản ở thanh trên: tên, role; bấm vào để đổi mật khẩu hoặc đăng xuất
+// Nút tài khoản ở thanh bên trái: tên, role; bấm vào để đổi mật khẩu hoặc đăng xuất
 export function userBox(btn) {
-  btn.innerHTML = `${icon("user")} <span class="tx">${esc(me.name)}<small>${esc(me.role_name)}</small></span>`;
+  btn.innerHTML = `<span class="av">${icon("user")}</span><span class="tx"><b>${esc(me.name)}</b><small>${esc(me.role_name)}</small></span>`;
   btn.hidden = false;
   btn.onclick = () => openModal(`<h2>Tài khoản</h2>
     <dl class="kv"><dt>Họ tên</dt><dd>${esc(me.name)}</dd><dt>Tài khoản</dt><dd>${esc(me.username)}</dd><dt>Vai trò</dt><dd>${esc(me.role_name)}</dd></dl>

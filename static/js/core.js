@@ -170,10 +170,11 @@ export const pickList = (o) => o.picks.map((k) =>
 // Đọc phần sau dấu # trên địa chỉ (vd #/sku) rồi vẽ trang tương ứng vào <main>.
 // page = { id, name, desc, icon, render, after?, leave?, wide? }
 //   render(): trả HTML. after(view): chạy sau khi HTML đã lên trang. leave(): dọn dẹp trước khi vẽ trang khác.
-let PAGES = [], home, cur, seq = 0;
-// Khởi động router: lưu danh sách trang, vẽ lại mỗi khi địa chỉ # thay đổi
-export function startRouter(pages, homeFn) {
-  PAGES = pages; home = homeFn;
+let PAGES = [], GROUPS = [], home, cur, seq = 0;
+// Khởi động router: lưu danh sách trang và nhóm menu, vẽ lại mỗi khi địa chỉ # thay đổi.
+// groups: [[tên nhóm, [page, ...]], ...]; trang không nằm trong nhóm nào thì vào nhóm "Khác".
+export function startRouter(pages, homeFn, groups = []) {
+  PAGES = pages; home = homeFn; GROUPS = groups;
   window.onhashchange = () => { document.getElementById("view").innerHTML = ""; window.scrollTo(0, 0); route(); };
   route();
 }
@@ -181,15 +182,25 @@ export function startRouter(pages, homeFn) {
 // params: phần sau dấu ? trên địa chỉ, vd #/map?q=SKU-004 -> params().get("q")
 export const params = () => new URLSearchParams(location.hash.split("?")[1] || "");
 
-// Vẽ trang ứng với địa chỉ hiện tại: dải menu + nội dung; lỗi tải dữ liệu thì hiện nút "Thử lại"
+// Vẽ menu dọc theo nhóm vào thanh bên; mục đang mở được đánh dấu
+function drawNav(id, page) {
+  const link = (href, on, ic, name) => `<a href="${href}" ${on ? `class="on" aria-current="page"` : ""}>${icon(ic)}<span>${esc(name)}</span></a>`;
+  const item = (p) => link("#/" + p.id, p.id === id, p.icon, p.name);
+  const block = (name, ps) => (ps.length ? `<div class="gh">${esc(name)}</div>` + ps.map(item).join("") : "");
+  const used = new Set(GROUPS.flatMap(([, ps]) => ps));
+  document.getElementById("nav").innerHTML = link("#/", !page, "logo", "Trang chính")
+    + GROUPS.map(([name, ps]) => block(name, ps.filter((p) => PAGES.includes(p)))).join("")
+    + block("Khác", PAGES.filter((p) => !used.has(p)));
+  document.getElementById("ttl").textContent = page ? page.name : "Trang chính";
+}
+
+// Vẽ trang ứng với địa chỉ hiện tại: menu + nội dung; lỗi tải dữ liệu thì hiện nút "Thử lại"
 export async function route() {
   const my = ++seq;   // đánh số lượt vẽ, để lượt cũ tải xong muộn không đè lên trang mới
   const id = location.hash.slice(2).split("?")[0] || "home";
   const page = PAGES.find((p) => p.id === id);
-  const view = document.getElementById("view"), nav = document.getElementById("nav");
-  const link = (href, on, ic, name) => `<a href="${href}" ${on ? `class="on" aria-current="page"` : ""}>${icon(ic)} ${name}</a>`;
-  nav.innerHTML = link("#/", !page, "logo", "Trang chính") + PAGES.map((p) => link("#/" + p.id, p.id === id, p.icon, p.name)).join("");
-  nav.scrollLeft = nav.querySelector(".on").offsetLeft - 16;   // màn hình nhỏ: cuộn tới mục đang mở
+  const view = document.getElementById("view");
+  drawNav(id, page);
   if (!view.innerHTML) view.innerHTML = `<div class="skel"></div><div class="skel"></div>`;
   let html, err;
   try {

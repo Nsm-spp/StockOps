@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#123a7a">
   <title>StockOps</title>
   <link rel="icon" href="/icons/logo.svg">
   <!-- Font IBM Plex từ Google Fonts cho chữ đẹp (cần mạng; không có mạng vẫn chạy với font hệ thống) -->
@@ -15,13 +15,21 @@
   <link rel="stylesheet" href="/css/chat.css">
 </head>
 <body>
-  <header class="top">
+  <!-- Thanh bên trái (chỉ hiện khi đã đăng nhập, body.in): logo, tài khoản, cảnh báo, menu theo nhóm -->
+  <aside id="side" class="side" aria-label="Menu chính">
     <a class="brand" href="#/"><span class="mark"><span class="ic" style="--i:url(/icons/logo.svg)"></span></span>
       <span><b>StockOps</b><small>Quản lý kho theo lô và hạn dùng</small></span></a>
-    <button class="btn ghost" id="userBtn" aria-label="Tài khoản" hidden></button>
-  </header>
+    <button class="me" id="userBtn" aria-label="Tài khoản" hidden></button>
+    <section id="sideAlerts" class="side-al" aria-label="Cảnh báo đang mở" hidden></section>   <!-- alerts.js điền vào -->
+    <nav id="nav" class="nav"></nav>   <!-- menu, core.js điền vào -->
+  </aside>
 
-  <nav id="nav" class="nav"></nav>   <!-- dải menu, app.js điền vào -->
+  <!-- Thanh trên: nút menu (điện thoại), tên trang đang mở, chuông cảnh báo -->
+  <header class="top">
+    <button class="iconbtn" id="menuBtn" aria-label="Mở menu" aria-controls="side" aria-expanded="false"><span class="ic" style="--i:url(/icons/menu.svg)"></span></button>
+    <span class="ttl" id="ttl">StockOps</span>
+    <button class="iconbtn bell" id="bell" aria-label="Cảnh báo đang mở" hidden><span class="ic" style="--i:url(/icons/bell.svg)"></span><b></b></button>
+  </header>
   <main id="view"></main>            <!-- nội dung từng trang -->
 
   <aside id="drawer" class="drawer" aria-label="Chi tiết" hidden></aside>   <!-- ngăn chi tiết bên phải -->
