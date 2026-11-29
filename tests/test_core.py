@@ -274,6 +274,8 @@ class ReorderTest(Base):
         pid = self.product(safety=100)
         self.batch(pid, "XA", 60, 30)
         self.po(pid, 50)
+        with self.con:   # Tổng quan chỉ hiện 1 gợi ý đặt hàng (SKU thiếu nặng nhất): cho SKU mẫu khỏi thiếu
+            self.con.execute("UPDATE products SET safety=0 WHERE sku!='SKU-T'")
         tips = self.admin().get("/api/dashboard").get_json()["tips"]
         mine = [t for t in tips if "SKU-T" in t["title"]]
         self.assertEqual(len(mine), 1)

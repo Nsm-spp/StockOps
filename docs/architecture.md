@@ -8,13 +8,13 @@ Phần lớn tài liệu này là **kế hoạch**. Bảng dưới là những g
 
 | Phần | Đang có | Chưa có |
 |---|---|---|
-| WMS | PO → nhận hàng thành lô → đơn bán → soạn FEFO → xuất → giao; cảnh báo, KPI, gợi ý đặt hàng | — |
-| Quyền | Đăng nhập, 5 role, 19 quyền trong `wms/roles.py`; `guard()` chặn mặc định | — |
-| Giao diện | 8 trang JS thuần trong `static/`, menu dọc bên trái, cảnh báo nổi (admin, lưu kho), kho 3D chữ U | `web/` (Next.js, tùy chọn) |
-| Kvis | Tự gọi 8 tool đọc số liệu theo quyền người hỏi (`wms/ai/agent.py`, `tools.py`), lui về ảnh chụp số liệu khi model không gọi được tool (ADR-021) | RAG, đề xuất hành động (nhánh A) |
+| WMS | PO → nhận hàng thành lô → đơn bán → soạn FEFO → xuất → giao; cảnh báo, KPI, gợi ý đặt hàng. Quy trình vận hành (ADR-023): kế hoạch nhập ASN/Dock/thẻ cổng, kiểm nhiệt độ và từ chối tại Dock, cách ly QC, kiểm kê theo rủi ro, điều chuyển 2 đầu, đối chiếu 3 chiều theo % HSD kênh, ghép chuyến LIFO, quét mã lên xe, đọc file Excel PO/SO; chat nội bộ + nhật ký thao tác | Mã QR in thật, nhiệt độ thùng xe từ cảm biến |
+| Quyền | Đăng nhập, 5 role, 20 quyền trong `wms/roles.py`; `guard()` chặn mặc định; nhật ký lọc theo `AUDIT_PERM` | — |
+| Giao diện | 9 trang JS thuần trong `static/` (thêm Phối hợp), menu dọc bên trái, cảnh báo nổi (admin, lưu kho), kho 3D chữ U | `web/` (Next.js, tùy chọn) |
+| Kvis | Tự gọi 8 tool đọc số liệu theo quyền người hỏi (`wms/ai/agent.py`, `tools.py`), lui về ảnh chụp số liệu khi model không gọi được tool (ADR-022) | RAG, đề xuất hành động (nhánh A) |
 | Dữ liệu ngoài | `temp_sim` (:5101); cổng `POST /api/ingest/sensor` bản tối thiểu: chỉ ghi nhiệt độ, độ ẩm hiện tại vào `zones` | Bảng lịch sử `sensor_readings`, `store_sim`, `ml/` (nhánh B) |
-| Database | SQLite WAL, migration 001–010, `lock()` chống ghi đè; dữ liệu mẫu ở `data/*.csv` (ADR-016) | Bảng time-series |
-| Test | 187 test, gồm luật lõi (`tests/test_core.py`), agent với LLM giả, số migration liền mạch (`tests/test_migrate.py`); bộ chấm 20 câu bằng LLM thật (`scripts/eval_agent.py`) | Bộ chấm RAG |
+| Database | SQLite WAL, migration 001–012, `lock()` chống ghi đè; dữ liệu mẫu ở `data/*.csv` (ADR-016) | Bảng time-series |
+| Test | 197 test, gồm luật lõi (`tests/test_core.py`), agent với LLM giả, số migration liền mạch (`tests/test_migrate.py`), quy trình vận hành (`tests/test_workflows.py`); bộ chấm 20 câu bằng LLM thật (`scripts/eval_agent.py`) | Bộ chấm RAG |
 
 Thứ tự đã chốt: **nhánh A** (Kvis agent, Phase 5–7, spec `docs/superpowers/specs/2026-11-26-kvis-agent-design.md`) làm trước, **nhánh B** (dữ liệu mô phỏng → ML, Phase 1–4) làm sau. Phần 0 và A1 của spec đã xong code; bước tiếp theo là A2 (RAG) và A3 (đề xuất).
 
@@ -162,7 +162,7 @@ StockOps/
 ├── wms/
 │   ├── __init__.py  db.py  core.py  seed.py  csvdb.py   # csvdb: nạp / xuất database bằng CSV (ADR-016)
 │   ├── migrate.py               # chạy migrations theo PRAGMA user_version
-│   ├── migrations/              # đã có 001_base … 010_ai; time-series (nhánh B)
+│   ├── migrations/              # đã có 001_base … 012_dock_reject; time-series (nhánh B)
 │   ├── features/                # (cũ) + ingest.py, ml.py, chat.py
 │   └── ai/
 │       ├── llm.py               # 1 client, cấu hình bằng .env
@@ -404,11 +404,17 @@ StockOps/
 - **Why:** bản chạy thật mở ra Internet (ADR-018) và `.env` mặc định của simulator trỏ vào `localhost:5000`; "khóa trống thì cho qua" sẽ để bất kỳ ai ghi nhiệt độ giả. Kiểm ở `guard()` giữ đúng quy tắc "mọi chốt chặn nằm một chỗ", và `store_sim` gọi `/api/orders` bằng khóa sau này dùng lại được (ADR-014). Chỉ ghi `zones` nên không cần migration, tránh tranh số `010` với nhánh `kvis-a1` chưa gộp; luồng cảnh báo có sẵn (`get_alerts`, `/api/alerts`, thông báo nổi) chạy ngay.
 - **Tradeoff:** chưa có lịch sử để vẽ biểu đồ hay train ML; giờ trong `ts` của simulator (chạy x60) chưa dùng tới; 1 khóa chung cho mọi nguồn.
 - **Revisit when:** gộp xong `kvis-a1` (thêm migration `011` cho `sensor_readings`, nhận cả backfill), hoặc có ≥ 2 nguồn cần khóa riêng.
-### ADR-021: Tool của Kvis lọc theo quyền role của người hỏi
+### ADR-022: Tool của Kvis lọc theo quyền role của người hỏi
 - **Choice:** mỗi tool trong `wms/ai/tools.py` khai 1 quyền của `PERMS`. `specs(role)` chỉ đưa cho LLM các tool role đó có quyền; `call()` kiểm lại quyền lần nữa (LLM có thể bịa tên tool) và trả `{"error": "Không có quyền: ..."}`. Lời dặn hệ thống liệt kê các nhóm dữ liệu role đó không được xem, để Kvis trả lời "không có quyền" thay vì "không tra được". Sau này nút xác nhận đề xuất (A3) dùng quyền của người bấm.
 - **Why:** nếu không, Kvis thành đường vòng qua phân quyền: role `picking` không có `po.view` vẫn hỏi chat ra danh sách PO. Kiểm ở backend theo đúng `PERMS` nên khớp với những gì trang web cho xem.
 - **Tradeoff:** Kvis không trả lời được câu cần dữ liệu ngoài quyền dù chỉ để tính tổng; mỗi tool mới phải chọn đúng quyền (test `test_specs_theo_role` kiểm).
 - **Revisit when:** cần quyền theo từng dòng dữ liệu (vd mỗi người chỉ xem kho của mình) thay vì theo loại dữ liệu.
+
+### ADR-023: Quy trình vận hành 3 nhóm (PR #1) gộp theo luật lõi của main
+- **Choice:** nhận PR #1 (Nsm-spp, `feat/ops-workflows`) nhưng viết lại phần ghi dữ liệu theo nếp của main: luật đổi tồn/lô/đơn nằm trong `core.py` (`do_receive` có kiểm nhiệt độ + cách ly QC + biên bản trả 1 phần, `do_reject_po`, `set_quality`, `start_transfer`/`end_transfer`, `open_count`/`approve_count`, `create_po`/`create_so` có ASN, kênh khách); bước lập kế hoạch (ASN, Dock, thẻ cổng, ghép chuyến, quét mã) ở file feature nhưng đều chạy qua `core.run()` có `lock()`. Thuật toán gợi ý (`wms/storage_ai.py`, `wms/outbound_ai.py`) chỉ đọc, trừ ghép chuyến/xếp Dock. Migration đổi số 004/005 → `011`/`012`; dùng cột `shelf`, `vol` của `009_fmcg` thay cho `shelf_days`, `vol_m3`; dữ liệu mẫu (khách, tải xe, kênh của đơn) vào `data/*.csv`. Nhật ký thao tác và chat nội bộ lọc theo quyền (`roles.AUDIT_PERM`). Đọc .xlsx bằng thư viện chuẩn, chặn file giải nén > 20MB.
+- **Why:** PR viết trên main cũ (trước csv-data, `lock()`, `released`, giờ kho) nên nếu gộp nguyên sẽ: trùng số migration, ghi đè dữ liệu mẫu, mất khóa chống ghi trùng, duyệt kiểm kê ghi đè tồn (sai khi lô xuất trong lúc đếm), trả đơn xóa picks phá bất biến `reserved`, đối chiếu 3 chiều đếm cả lần soạn đã trả, và để role soạn hàng đọc chi tiết PO qua nhật ký.
+- **Tradeoff:** nhiệt độ thùng xe là số mô phỏng (`temp_log_json`, nút "mô phỏng sự cố"); mã QR in ra là hình vẽ từ mã đơn, không quét được bằng máy quét thật (quét = gõ/đọc mã đơn); cân nặng, dễ vỡ, lead time của 35 SKU đang là mặc định (10 kg, 0, 2 ngày) chờ số thật trong `products.csv`; quyền rộng hơn trước: Nhập kho, Lưu kho được tạo PO, Xuất kho được tạo đơn bán.
+- **Revisit when:** có cảm biến/temp_sim cho xe (thay `temp_log_json` mô phỏng), có máy quét mã vạch/QR thật, hoặc cần duyệt kiểm kê theo cấp (hiện `approval_level` chỉ là gợi ý, ai có `inv.adjust` cũng duyệt được).
 
 ## Lộ trình triển khai (các bước)
 
@@ -488,7 +494,8 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | 2026-11-28 | Tách bản chạy thật khỏi thư mục dev | ADR-019; `E:\StockOps-live`, `capnhat.ps1`/`.bat`, `server.py --log`, task chạy bằng tài khoản người dùng; dev chạy cổng 5001; Cloudflare Browser Cache TTL = Respect Existing Headers |
 | 2026-11-29 | Menu dọc bên trái, cảnh báo nổi cho admin và lưu kho | Spec `docs/superpowers/specs/2026-11-29-menu-trai-canh-bao-noi-design.md`; thanh bên chia nhóm (`GROUPS` trong `app.js`); `core.get_alerts()` thêm `key`; `GET /api/alerts` quyền `alert.view`; `static/js/alerts.js` hỏi mỗi 5 giây, cảnh báo mức cao nổi 8 giây rồi vào thanh bên, hết lỗi thì tự mất; `tests/test_alerts.py` |
 | 2026-11-29 | Cổng ingest bản tối thiểu, nối `temp_sim` | ADR-020; `roles.KEYED`, `guard()` kiểm `X-Ingest-Key`; `core.set_climate()`; `features/ingest.py`; `tests/test_ingest.py` |
-| 2026-11-27 | Kvis A1: agent tự gọi tool đọc dữ liệu | ADR-021 (số gốc trên nhánh là ADR-017, đổi khi gộp vì main đã dùng 017–020); `wms/ai/tools.py` (8 tool chỉ đọc, lọc theo quyền role), `agent.py` (tối đa 5 bước, ghi `chat_logs`, không giữ khóa DB khi chờ LLM, lui về snapshot khi model không gọi được tool), `llm.chat` trả `tool_calls` + `NoTools`; migration `010_ai.sql`; dòng "Đã tra" trong chat; `scripts/eval_agent.py` + 20 câu. Chấm thật 5 câu: nemotron-3-nano-omni-30b-a3b-reasoning:free 5/5 (chọn làm mặc định), gemma-4-31b-it:free bị 429 chưa đo; còn 15 câu chạy tiếp bằng `--resume`. Dọn nợ: mọi khối ghi gọi `lock(con)` (`tests/test_rules.py`), model mặc định cố định thay `openrouter/free`. **Thứ tự gộp nhánh:** gộp `csv-data` (`009_fmcg.sql`) vào main TRƯỚC `kvis-a1` (`010_ai.sql`): `migrate()` bỏ qua mọi file có số ≤ `user_version`, nên database nào đã chạy 010 khi chưa có 009 sẽ không bao giờ chạy 009 nữa và phải reset |
+| 2026-11-27 | Kvis A1: agent tự gọi tool đọc dữ liệu | ADR-022 (số gốc trên nhánh là ADR-017, đổi khi gộp vì main đã dùng 017–020 và nhánh du-bao-som giữ 021); `wms/ai/tools.py` (8 tool chỉ đọc, lọc theo quyền role), `agent.py` (tối đa 5 bước, ghi `chat_logs`, không giữ khóa DB khi chờ LLM, lui về snapshot khi model không gọi được tool), `llm.chat` trả `tool_calls` + `NoTools`; migration `010_ai.sql`; dòng "Đã tra" trong chat; `scripts/eval_agent.py` + 20 câu. Chấm thật 5 câu: nemotron-3-nano-omni-30b-a3b-reasoning:free 5/5 (chọn làm mặc định), gemma-4-31b-it:free bị 429 chưa đo; còn 15 câu chạy tiếp bằng `--resume`. Dọn nợ: mọi khối ghi gọi `lock(con)` (`tests/test_rules.py`), model mặc định cố định thay `openrouter/free`. **Thứ tự gộp nhánh:** gộp `csv-data` (`009_fmcg.sql`) vào main TRƯỚC `kvis-a1` (`010_ai.sql`): `migrate()` bỏ qua mọi file có số ≤ `user_version`, nên database nào đã chạy 010 khi chưa có 009 sẽ không bao giờ chạy 009 nữa và phải reset |
+| 2026-11-29 | Gộp PR #2 (kvis-a1) và PR #1 (quy trình vận hành) vào nhánh `tich-hop-pr` | ADR-023; migration `011_ops_workflows`, `012_dock_reject`; `wms/xlsx.py`, `storage_ai.py`, `outbound_ai.py`, `features/collab.py`, trang Phối hợp; `data/customers.csv` + cột mới ở `sos`, `pos`, `vehicles`; `tests/test_workflows.py` viết lại không phụ thuộc dữ liệu mẫu; `test_so_migration_lien_mach` |
 
 ---
 To update, run `/planfirst` again.

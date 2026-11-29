@@ -23,9 +23,13 @@ from .db import ROOT, day, log, rows, today
 DATA = ROOT / "data"        # bộ dữ liệu mẫu, nạp khi reset
 BASE = "ngay_goc.txt"       # file ghi ngày gốc của bộ CSV
 # Thứ tự nạp: bảng được trỏ tới nạp trước (khu, sản phẩm trước lô; lô, đơn trước picks, txs)
-TABLES = ["zones", "products", "vehicles", "users", "batches", "pos", "sos", "picks", "txs"]
-HIDE = {"products": {"id"}, "users": {"id", "pw_hash"}, "pos": {"id"}, "picks": {"id"}, "txs": {"id"}}   # không có trong CSV
-DATES = {"batches": {"exp"}, "pos": {"eta"}, "sos": {"due"}, "txs": {"ts"}, "users": {"created_at"}}   # cột ngày, được dời
+TABLES = ["zones", "products", "vehicles", "users", "customers", "batches", "pos", "sos", "picks", "txs"]
+# Cột không có trong CSV. batches.locked và sos.trip_id trỏ tới đợt kiểm kê / chuyến xe đang chạy, mà các bảng
+# vận hành (cycle_counts, transfers, trips, audit_logs, team_messages, dock_rejections) không phải dữ liệu mẫu
+HIDE = {"products": {"id"}, "users": {"id", "pw_hash"}, "customers": {"id"}, "pos": {"id"}, "picks": {"id"}, "txs": {"id"},
+        "batches": {"locked"}, "sos": {"trip_id"}}
+DATES = {"batches": {"exp", "received_at"}, "pos": {"eta", "asn_exp"}, "sos": {"due", "staged_at"}, "txs": {"ts"},
+         "users": {"created_at"}}   # cột ngày, được dời
 STORAGE = ("dry", "chilled", "frozen", "cosmetics")
 # Các kiểu ngày nhận được. Excel tiếng Việt hay tự đổi 2026-11-27 thành 27/11/2026 khi lưu, nên nhận cả 2 kiểu.
 FMTS = ("%Y-%m-%d", "%d/%m/%Y", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M",

@@ -46,7 +46,7 @@ class TestLayout(unittest.TestCase):
     def test_admin_thay_du(self):
         # 1 PO về hôm nay, 1 PO về mai, 1 đơn đã soạn, 1 đơn đang giao trên xe T-BAN; xe T-RANH không chở gì
         self.sql(("INSERT INTO products (sku,name,storage) VALUES ('SKU-T','Hàng thử','dry')", ()),
-                 ("INSERT INTO vehicles VALUES ('T-BAN','A','dry'), ('T-RANH','B','cold')", ()),
+                 ("INSERT INTO vehicles (plate,driver,kind) VALUES ('T-BAN','A','dry'), ('T-RANH','B','cold')", ()),
                  ("INSERT INTO pos (po_no,product_id,qty,eta) SELECT 'PO-TH',id,5,? FROM products WHERE sku='SKU-T'", (dbm.day(),)),
                  ("INSERT INTO pos (po_no,product_id,qty,eta) SELECT 'PO-TM',id,5,? FROM products WHERE sku='SKU-T'", (dbm.day(1),)),
                  ("INSERT INTO sos (so_no,customer,product_id,qty,due,status) SELECT 'SO-TP','K',id,5,?,'picked' FROM products WHERE sku='SKU-T'", (dbm.day(),)),

@@ -1,0 +1,11 @@
+﻿name,channel,min_shelf_pct,route_zone,unload_min
+Siêu thị An Phú,sieuthi,65,Q1,40
+Siêu thị Phú Thịnh,sieuthi,65,Q7,35
+Đại lý Hòa Bình,daily,50,Q3,25
+Nhà hàng Biển Xanh,daily,50,Q1,20
+Bếp ăn Công ty Tân Tiến,daily,50,ThuDuc,20
+Mỹ phẩm Hoa Mai,daily,50,BinhThanh,15
+Tạp hóa Minh Tâm,taphoa,40,Q1,10
+Tạp hóa Cô Ba,taphoa,40,BinhThanh,10
+Cửa hàng Bình Minh,taphoa,40,Q3,10
+Cửa hàng tiện lợi Sao Mai,taphoa,40,Q3,10

@@ -23,29 +23,31 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Xem Tổng quan: chỉ số, cảnh báo | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Nhận cảnh báo nổi, xem cảnh báo ở thanh bên | ✓ |  | ✓ |  |  |
 | Hỏi trợ lý Kvis | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Chat nội bộ và xem nhật ký thao tác liên phòng ban | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Xem danh mục SKU | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Thêm, xóa SKU | ✓ |  |  |  |  |
-| Xem đơn mua (PO) | ✓ | ✓ | ✓ |  |  |
-| Tạo đơn mua (PO) | ✓ |  |  |  |  |
-| Nhận hàng vào kho theo lô | ✓ | ✓ |  |  |  |
+| Xem đơn mua (PO), kế hoạch nhập và biên bản từ chối tại Dock | ✓ | ✓ | ✓ |  |  |
+| Tạo đơn mua (PO) và tải file Excel/CSV PO | ✓ | ✓ | ✓ |  |  |
+| Lập kế hoạch ASN/Dock, cấp thẻ cổng, nhận hàng và từ chối tại Dock | ✓ | ✓ |  |  |  |
 | Xem sơ đồ kho 2D, 3D | ✓ | ✓ | ✓ | ✓ |  |
-| Xem tồn kho theo lô, lịch sử giao dịch | ✓ | ✓ | ✓ | ✓ |  |
-| Điều chỉnh số lượng tồn | ✓ |  | ✓ |  |  |
+| Xem tồn kho, phân tích Slotting/ROP/SLOB và gợi ý vị trí | ✓ | ✓ | ✓ | ✓ |  |
+| Điều chỉnh tồn, kiểm kê ABC/RCA, đổi QC và điều chuyển 2 đầu | ✓ |  | ✓ |  |  |
 | Xuất file CSV tồn kho | ✓ |  | ✓ |  |  |
-| Xem đơn bán và đội xe | ✓ |  |  | ✓ | ✓ |
-| Tạo đơn bán | ✓ |  |  |  |  |
+| Xem đơn bán, đội xe và bảng điều phối xuất | ✓ |  |  | ✓ | ✓ |
+| Tạo đơn bán (SO) và bóc tách file đơn hàng | ✓ |  |  |  | ✓ |
 | Soạn hàng theo FEFO, soạn lại | ✓ |  |  | ✓ |  |
 | Hủy đơn bán chưa xuất kho | ✓ |  |  | ✓ |  |
-| Chọn xe và xuất kho | ✓ |  |  |  | ✓ |
-| Xác nhận đã giao | ✓ |  |  |  | ✓ |
+| Đối chiếu 3 chiều, ghép chuyến LIFO, xếp Dock, quét QR và xuất kho | ✓ |  |  |  | ✓ |
+| Xác nhận đã giao (e-POD) và xử lý cảnh báo giao vận | ✓ |  |  |  | ✓ |
 | Xem trang Phân tích | ✓ |  |  |  |  |
+
+Nhật ký thao tác (trang Phối hợp, khung trên Tổng quan): mỗi role chỉ thấy dòng của module mình có quyền xem
+(`roles.AUDIT_PERM`: nhập hàng cần `po.view`, lưu kho cần `inv.view`, soạn/xuất cần `so.view`).
+Chat nội bộ: Quản trị đọc mọi kênh; role khác đọc kênh "Toàn kho", kênh của role mình và tin chính mình gửi.
 
 ## Có trong sơ đồ nhưng phần mềm chưa làm
 
 | Role | Việc còn thiếu |
 |---|---|
 | Quản trị | Trang quản lý tài khoản (hiện đặt mật khẩu bằng `users.py`, khóa hoặc đổi role phải sửa database) |
-| Nhập kho | Màn hình giám sát riêng (hiện chỉ xem danh sách PO) |
-| Lưu kho | Sắp xếp, chuyển hàng giữa các ô; nhật ký duy trì kho |
-| Soạn hàng | Bước đóng gói |
-| Xuất kho | Đối chiếu số lượng khi giao cho bên vận tải |
+| Soạn hàng | Bước đóng gói & in nhãn kiện riêng tại bàn đóng gói |

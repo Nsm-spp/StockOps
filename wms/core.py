@@ -6,7 +6,51 @@ nhờ vậy quy tắc (vd không cho tồn âm) nằm 1 chỗ duy nhất.
 import sqlite3
 from datetime import date
 
-from .db import NEAR, as_day, bad, day, db, lock, log, rows, today
+from flask import g, has_request_context
+
+from .db import NEAR, as_day, bad, day, db, lock, log, now, rows, today
+
+
+# ---------- Thời gian, người thao tác, nhật ký & phối hợp ----------
+def now_iso():
+    """Thời điểm hiện tại dạng ISO 'YYYY-MM-DDTHH:MM:SS'."""
+    return now().isoformat(timespec="seconds")
+
+
+def actor():
+    """Trả về (username, name, role) của người đang đăng nhập hoặc hệ thống."""
+    if has_request_context() and getattr(g, "user", None):
+        u = g.user
+        return u["username"], u["name"], u["role"]
+    return "system", "Hệ thống", "admin"
+
+
+def audit(con, module, action, ref_no="", detail=""):
+    """Ghi 1 dòng lịch sử thao tác liên phòng ban (Audit Trail)."""
+    un, nm, rl = actor()
+    con.execute(
+        """INSERT INTO audit_logs (ts, username, user_name, role, module, action, ref_no, detail)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (now_iso(), un, nm, rl, module, action, ref_no or "", detail or ""),
+    )
+
+
+def notify_team(con, channel, body, ref_no=""):
+    """Gửi tin nhắn phối hợp vào phòng chat nội bộ theo kênh bộ phận."""
+    un, nm, rl = actor()
+    con.execute(
+        """INSERT INTO team_messages (ts, sender_user, sender_name, sender_role, channel, ref_no, body)
+           VALUES (?,?,?,?,?,?,?)""",
+        (now_iso(), un, nm, rl, channel, ref_no or "", body),
+    )
+
+
+def shelf_pct(exp_str, shelf_days):
+    """Phần trăm hạn sử dụng còn lại so với vòng đời chuẩn của SKU."""
+    left = (date.fromisoformat(exp_str) - today()).days
+    if not shelf_days or shelf_days <= 0:
+        return 100.0 if left >= 0 else 0.0
+    return round(min(100.0, left / shelf_days * 100), 1)
 
 
 # ---------- Vị trí / sức chứa ----------
@@ -61,23 +105,95 @@ def pick_zone(con, storage, qty, code=None):
     raise ValueError("; ".join(why))
 
 
-def do_receive(con, po_id, no, exp, ok, dmg, zone=None):
+def po_flag(storage, shelf):
+    """Cờ ưu tiên của PO: hàng mát/đông hoặc hạn dùng ngắn (<= 45 ngày) là Cờ Đỏ ('urgent')."""
+    return "urgent" if storage in ("chilled", "frozen") or (shelf or 180) <= 45 else "standard"
+
+
+def check_temp(storage, t):
+    """Nhiệt độ đo ở thùng xe lúc nhận (None = không đo). Hàng đông phải <= -15°C, hàng mát 0..10°C;
+    ngoài ngưỡng thì không nhận vào kho, phải lập biên bản từ chối tại Dock."""
+    if t is None:
+        return
+    if storage == "frozen" and t > -15:
+        raise ValueError(f"Nhiệt độ thùng xe đông lạnh đo được {t:g}°C (yêu cầu ≤ -18°C), hãy dùng nút Từ chối tại Dock")
+    if storage == "chilled" and not (0 <= t <= 10):
+        raise ValueError(f"Nhiệt độ hàng mát đo được {t:g}°C (chuẩn 2–8°C), hãy dùng nút Từ chối tại Dock")
+
+
+def next_rej(con):
+    """Số biên bản từ chối kế tiếp RTV-xxx (gọi trong transaction đã lock)."""
+    return f"RTV-{con.execute('SELECT COUNT(*) FROM dock_rejections').fetchone()[0] + 1:03d}"
+
+
+def add_rejection(con, po, kind, rej, ok, why, temp, plate="", driver=""):
+    """Ghi 1 biên bản từ chối/trả hàng NCC tại Dock. kind: full (cả chuyến) | partial (1 phần hàng hỏng). Trả số biên bản."""
+    no = next_rej(con)
+    con.execute(
+        """INSERT INTO dock_rejections
+           (rej_no,po_id,po_no,sku,product_name,supplier,kind,qty_rejected,qty_accepted,reason,measured_temp,
+            plate,driver,dock,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (no, po["id"], po["po_no"], po["sku"], po["pname"], po["supplier"], kind, rej, ok, why, temp,
+         plate or po["plate"] or "", driver or po["driver"] or "", po["dock"] or "Dock", actor()[0], now_iso()))
+    return no
+
+
+def open_po(con, po_id):
+    """PO còn chờ nhận kèm thông tin sản phẩm; PO không có hoặc đã nhận/từ chối thì ValueError."""
+    po = con.execute("""SELECT o.*, p.sku, p.name AS pname, p.unit, p.supplier, p.storage, p.shelf
+                        FROM pos o JOIN products p ON p.id=o.product_id WHERE o.id=?""", (po_id,)).fetchone()
+    if not po or po["status"] != "pending":
+        raise ValueError("PO không tồn tại hoặc đã nhận/đã từ chối")
+    return po
+
+
+def do_receive(con, po_id, no, exp, ok, dmg, zone=None, temp=None, to_qc=False, why=""):
     """Nhận hàng cho 1 PO: tạo lô mới ở khu đúng nhiệt độ, kiểm sức chứa, cộng tồn và ghi sổ IN.
-    ok: số thùng đạt (nhập kho), dmg: số thùng hỏng (ghi lên PO, không nhập kho)."""
+    ok: số thùng đạt (nhập kho), dmg: số thùng hỏng (ghi lên PO, không nhập kho, tự lập biên bản trả 1 phần).
+    temp: nhiệt độ đo ở thùng xe (None = không đo); to_qc: PO cần QC thì lô vào trạng thái cách ly.
+    Trả {"rej_no": ...} khi có biên bản trả hàng hỏng."""
     if ok <= 0 or dmg < 0 or not no:
-        raise ValueError("Cần số lô và số lượng đạt > 0")
+        raise ValueError("Cần số lô và số lượng đạt > 0 (từ chối cả chuyến thì dùng nút Từ chối tại Dock)")
     exp = as_day(exp, "Hạn dùng")
     if exp <= day():
-        raise ValueError("Hạn dùng phải sau hôm nay (không nhận hàng hết hạn)")
-    po = con.execute("SELECT o.*, p.storage FROM pos o JOIN products p ON p.id=o.product_id WHERE o.id=?",
-                     (po_id,)).fetchone()
-    if not po or po["status"] != "pending":
-        raise ValueError("PO không tồn tại hoặc đã nhận")
+        raise ValueError("Hạn dùng phải sau hôm nay (không nhận hàng hết hạn, hãy lập biên bản Từ chối tại Dock)")
+    po = open_po(con, po_id)
+    check_temp(po["storage"], temp)
     z, b = pick_zone(con, po["storage"], ok, zone)
-    bid = con.execute("INSERT INTO batches (product_id,batch_no,exp,qty,zone,bin) VALUES (?,?,?,?,?,?)",
-                      (po["product_id"], no, exp, ok, z["code"], b)).lastrowid
-    con.execute("UPDATE pos SET status='received', recv=?, dmg=? WHERE id=?", (ok, dmg, po_id))
+    q = "quarantine" if po["need_qc"] and to_qc else "ok"
+    bid = con.execute("INSERT INTO batches (product_id,batch_no,exp,qty,zone,bin,q_status,received_at) VALUES (?,?,?,?,?,?,?,?)",
+                      (po["product_id"], no, exp, ok, z["code"], b, q, now_iso())).lastrowid
+    con.execute("UPDATE pos SET status='received', plan_status='received', recv=?, dmg=? WHERE id=?", (ok, dmg, po_id))
     log(con, "IN", po["product_id"], no, ok, f"Nhận {po['po_no']} vào {z['code']}-{b:02d}", bid=bid)
+    rej = None
+    if dmg > 0:   # hàng móp/hỏng lúc dỡ xe: trả NCC ngay tại Dock
+        rej = add_rejection(con, po, "partial", dmg, ok, why or "Hàng móp méo / rách vỡ bao bì lúc dỡ xe", temp)
+    audit(con, "inbound", "Nhận hàng vào kho", po["po_no"],
+          f"Nhập lô {no} ({ok} thùng đạt, {dmg} thùng trả tại Dock{' · ' + rej if rej else ''}) vào {z['code']}-{b:02d}, HSD {exp}")
+    left = (date.fromisoformat(exp) - today()).days
+    if left <= NEAR:   # lô cận date: báo Lưu kho và Soạn hàng ưu tiên
+        msg = (f"[Cảnh báo cận date] {po['po_no']} vừa nhập lô {no} ({po['sku']} - {ok} thùng) tại {z['code']}-{b:02d} "
+               f"chỉ còn {left} ngày hạn. Lưu kho ưu tiên kệ tầng 1, Soạn hàng đẩy lên đầu danh sách FEFO.")
+        notify_team(con, "storage", msg, no)
+        notify_team(con, "picking", msg, no)
+    return {"rej_no": rej}
+
+
+def do_reject_po(con, po_id, why, temp=None, plate="", driver=""):
+    """Từ chối cả chuyến hàng tại Dock: PO thành 'rejected', không nhập kho, lập biên bản RTV cho tài xế chở về."""
+    if not why:
+        raise ValueError("Cần chọn hoặc nhập lý do từ chối hàng tại Dock")
+    po = open_po(con, po_id)
+    plate, driver = plate or po["plate"] or "", driver or po["driver"] or ""
+    con.execute("""UPDATE pos SET status='rejected', plan_status='rejected', recv=0, dmg=?, reject_reason=?,
+                   plate=?, driver=? WHERE id=?""", (po["qty"], why, plate or None, driver or None, po_id))
+    rej = add_rejection(con, po, "full", po["qty"], 0, why, temp, plate, driver)
+    t = f", nhiệt đo {temp:g}°C" if temp is not None else ""
+    audit(con, "inbound", "Từ chối toàn bộ tại Dock", po["po_no"],
+          f"Biên bản {rej}: trả toàn bộ {po['qty']} thùng {po['sku']} cho {po['supplier']}{t}. Lý do: {why}")
+    notify_team(con, "admin", f"[Từ chối tại Dock · {rej}] {po['po_no']} ({po['sku']} x{po['qty']}) bị từ chối nhận: {why}", rej)
+    notify_team(con, "storage", f"[Giải phóng kệ · {rej}] {po['po_no']} đã bị từ chối tại Dock, không nhập vào kho.", rej)
+    return {"rej_no": rej}
 
 
 # ---------- FEFO & xuất kho ----------
@@ -90,19 +206,23 @@ def do_pick(con, so_id):
     if not so or so["status"] != "new":
         raise ValueError("Đơn không tồn tại hoặc đã được soạn")
     bs = rows(con, """SELECT id, batch_no, qty - reserved AS av FROM batches
-                      WHERE product_id=? AND exp>=? AND qty-reserved>0 ORDER BY exp, id""",
+                      WHERE product_id=? AND exp>=? AND qty-reserved>0 AND q_status='ok' AND locked=0
+                      ORDER BY exp, id""",
               (so["product_id"], day()))
     need, have = so["qty"], sum(b["av"] for b in bs)
     if have < need:
-        raise ValueError(f"Không đủ hàng khả dụng: cần {need}, chỉ có {have} (đã loại lô hết hạn)")
+        raise ValueError(f"Không đủ hàng khả dụng: cần {need}, chỉ có {have} (đã loại lô hết hạn/cách ly)")
+    picked = []
     for b in bs:
         if need == 0:
             break
         take = min(need, b["av"])
         con.execute("UPDATE batches SET reserved=reserved+? WHERE id=?", (take, b["id"]))
         con.execute("INSERT INTO picks (so_id,batch_id,qty) VALUES (?,?,?)", (so_id, b["id"], take))
+        picked.append(f"{b['batch_no']}({take})")
         need -= take
-    con.execute("UPDATE sos SET status='picked' WHERE id=?", (so_id,))
+    con.execute("UPDATE sos SET status='picked', staged_at=?, audit_status='pending' WHERE id=?", (now_iso(), so_id))
+    audit(con, "picking", "Soạn hàng FEFO", so["so_no"], f"Đã giữ {so['qty']} thùng cho {so['customer']}: {', '.join(picked)}")
 
 
 def release(con, so_id):
@@ -119,7 +239,8 @@ def do_unpick(con, so_id):
     if not so or so["status"] != "picked":
         raise ValueError("Chỉ soạn lại được đơn đã soạn và chưa xuất kho")
     release(con, so_id)
-    con.execute("UPDATE sos SET status='new' WHERE id=?", (so_id,))
+    # đơn về 'new' thì phải đối chiếu 3 chiều lại từ đầu, và rời chuyến xe đã ghép (nếu có)
+    con.execute("UPDATE sos SET status='new', audit_status='pending', trip_id=NULL, staged_at=NULL WHERE id=?", (so_id,))
 
 
 def do_cancel(con, so_id):
@@ -128,7 +249,7 @@ def do_cancel(con, so_id):
     if not so or so["status"] not in ("new", "picked"):
         raise ValueError("Chỉ hủy được đơn chưa xuất kho")
     release(con, so_id)
-    con.execute("UPDATE sos SET status='cancelled' WHERE id=?", (so_id,))
+    con.execute("UPDATE sos SET status='cancelled', trip_id=NULL WHERE id=?", (so_id,))
 
 
 def do_ship(con, so_id, plate):
@@ -151,14 +272,16 @@ def do_ship(con, so_id, plate):
     for pk in pks:
         con.execute("UPDATE batches SET qty=qty-?, reserved=reserved-? WHERE id=?", (pk["qty"], pk["qty"], pk["batch_id"]))
         log(con, "OUT", so["product_id"], pk["batch_no"], -pk["qty"], f"Xuất cho {so['so_no']}", bid=pk["batch_id"])
-    con.execute("UPDATE sos SET status='shipping', plate=? WHERE id=?", (plate, so_id))
+    con.execute("UPDATE sos SET status='shipping', plate=?, scanned_qty=? WHERE id=?", (plate, so["qty"], so_id))
+    audit(con, "shipping", "Xuất kho lên xe", so["so_no"], f"Xuất {so['qty']} thùng lên xe {plate} giao {so['customer']}")
 
 
 # ---------- Tồn kho & chỉ số ----------
 def stock_by_sku(con):
-    """Tồn khả dụng theo sản phẩm (chỉ tính lô còn hạn)."""
-    return rows(con, """SELECT p.id, p.sku, p.name, p.safety, p.price,
-                               COALESCE(SUM(CASE WHEN b.exp>=? THEN b.qty-b.reserved END),0) AS av
+    """Tồn khả dụng theo sản phẩm (chỉ tính lô còn hạn và đạt chất lượng)."""
+    return rows(con, """SELECT p.id, p.sku, p.name, p.safety, p.price, p.storage, COALESCE(p.shelf, 180) AS shelf_days,
+                               p.weight_kg, COALESCE(p.vol, 0.04) AS vol_m3, p.fragile, p.lead_days,
+                               COALESCE(SUM(CASE WHEN b.exp>=? AND b.q_status='ok' THEN b.qty-b.reserved END),0) AS av
                         FROM products p LEFT JOIN batches b ON b.product_id=p.id GROUP BY p.id""", (day(),))
 
 
@@ -265,37 +388,75 @@ def get_kpis(con):
 # ---------- Đặt hàng & điều chỉnh tồn ----------
 # Hai hàm ghi này KHÔNG tự gọi lock(con): nơi gọi (core.run() hoặc nút xác nhận đề xuất của Kvis)
 # giữ khóa, vì BEGIN IMMEDIATE không gọi lồng nhau được.
-def create_po(con, pid, qty, eta):
-    """Tạo PO chờ nhận, tự đánh số PO-xxx; trả về số PO."""
+def create_po(con, pid, qty, eta, asn=None):
+    """Tạo PO chờ nhận, tự đánh số PO-xxx và gắn cờ ưu tiên (po_flag); trả về số PO.
+    asn (tùy chọn): {asn_no, asn_uom, asn_exp, asn_batch, need_qc} nhà cung cấp báo trước."""
     if qty <= 0:
         raise ValueError("Số lượng phải lớn hơn 0")
-    if not con.execute("SELECT 1 FROM products WHERE id=?", (pid,)).fetchone():
+    p = con.execute("SELECT sku, unit, storage, shelf FROM products WHERE id=?", (pid,)).fetchone()
+    if not p:
         raise ValueError("Sản phẩm không tồn tại")
     eta = as_day(eta, "Ngày dự kiến đến")
+    a = asn or {}
+    exp = as_day(a["asn_exp"], "HSD dự kiến trên ASN") if a.get("asn_exp") else None
+    prio = po_flag(p["storage"], p["shelf"])
     no = f"PO-{con.execute('SELECT COUNT(*) FROM pos').fetchone()[0] + 1:03d}"
-    con.execute("INSERT INTO pos (po_no,product_id,qty,eta) VALUES (?,?,?,?)", (no, pid, qty, eta))
+    con.execute("""INSERT INTO pos (po_no,product_id,qty,eta,asn_no,asn_uom,asn_exp,asn_batch,priority,need_qc)
+                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (no, pid, qty, eta, a.get("asn_no") or None, a.get("asn_uom") or p["unit"], exp,
+                 a.get("asn_batch") or None, prio, 1 if a.get("need_qc") else 0))
+    audit(con, "inbound", "Tạo đơn mua (PO)", no, f"Đặt {qty} thùng {p['sku']} ({'Cờ Đỏ' if prio == 'urgent' else 'Cờ Xanh'})")
     return no
 
 
-def create_so(con, pid, qty, customer, due):
-    """Tạo đơn bán mới, tự đánh số SO-xxx; trả về số SO. Chưa giữ hàng (giữ hàng ở do_pick)."""
+# Kênh khách hàng: % hạn dùng còn lại tối thiểu khi giao (đối chiếu 3 chiều ở Xuất kho) và phút dỡ hàng ước tính
+CHANNEL_INFO = {
+    "sieuthi": {"name": "Siêu thị lớn", "min_shelf_pct": 65, "unload_min": 38},
+    "daily":   {"name": "Đại lý / Nhà hàng", "min_shelf_pct": 50, "unload_min": 22},
+    "taphoa":  {"name": "Tạp hóa nhỏ", "min_shelf_pct": 40, "unload_min": 10},
+}
+
+
+def create_so(con, pid, qty, customer, due, opt=None):
+    """Tạo đơn bán mới, tự đánh số SO-xxx; trả về số SO. Chưa giữ hàng (giữ hàng ở do_pick).
+    opt (tùy chọn): {channel, min_shelf_pct, route_zone, strict}. Kênh, % HSD, tuyến bỏ trống thì lấy theo
+    danh mục khách hàng (bảng customers), không có thì theo CHANNEL_INFO. strict=True: chặn ngay nếu
+    tồn khả dụng không đủ 100% số lượng."""
     if qty <= 0 or not customer:
         raise ValueError("Cần tên khách hàng và số lượng > 0")
-    if not con.execute("SELECT 1 FROM products WHERE id=?", (pid,)).fetchone():
+    p = con.execute("SELECT sku FROM products WHERE id=?", (pid,)).fetchone()
+    if not p:
         raise ValueError("Sản phẩm không tồn tại")
     due = as_day(due, "Hạn giao")
+    o = opt or {}
+    if o.get("strict"):
+        av = next((x["av"] for x in stock_by_sku(con) if x["id"] == pid), 0)
+        if av < qty:
+            raise ValueError(f"Chặn ngay từ cổng (Rule 100%): {p['sku']} cần {qty} thùng nhưng khả dụng chỉ có {av} thùng")
+    c = con.execute("SELECT * FROM customers WHERE name=?", (customer,)).fetchone()
+    ch = o.get("channel") or (c["channel"] if c else "taphoa")
+    ch = ch if ch in CHANNEL_INFO else "taphoa"
+    pct = o.get("min_shelf_pct") or (c["min_shelf_pct"] if c else CHANNEL_INFO[ch]["min_shelf_pct"])
+    if not 0 <= pct <= 100:
+        raise ValueError("% hạn dùng tối thiểu phải từ 0 đến 100")
+    route = o.get("route_zone") or (c["route_zone"] if c else "Q1")
     no = f"SO-{con.execute('SELECT COUNT(*) FROM sos').fetchone()[0] + 1:03d}"
-    con.execute("INSERT INTO sos (so_no,customer,product_id,qty,due) VALUES (?,?,?,?,?)", (no, customer, pid, qty, due))
+    con.execute("INSERT INTO sos (so_no,customer,product_id,qty,due,channel,min_shelf_pct,route_zone) VALUES (?,?,?,?,?,?,?,?)",
+                (no, customer, pid, qty, due, ch, pct, route))
+    audit(con, "picking", "Tạo đơn bán (SO)", no,
+          f"{customer} ({CHANNEL_INFO[ch]['name']}, ≥{pct}% HSD, tuyến {route}): {qty} thùng {p['sku']}")
     return no
 
 
 def do_adjust(con, bid, delta, note):
     """Điều chỉnh tồn 1 lô (kiểm kê lệch, hàng vỡ, hủy lô); delta âm = giảm.
     Luật: không âm, không thấp hơn phần đã giữ cho đơn, không vượt sức chứa khu."""
-    b = con.execute("SELECT b.*, z.cap, z.name AS zname FROM batches b JOIN zones z ON z.code=b.zone WHERE b.id=?",
-                    (bid,)).fetchone()
+    b = con.execute("""SELECT b.*, p.sku, z.cap, z.name AS zname FROM batches b JOIN zones z ON z.code=b.zone
+                       JOIN products p ON p.id=b.product_id WHERE b.id=?""", (bid,)).fetchone()
     if not b or delta == 0:
         raise ValueError("Không có gì để điều chỉnh")
+    if b["locked"]:
+        raise ValueError("Lô đang tạm khóa để kiểm kê hoặc điều chuyển, hãy hoàn tất việc đó trước")
     new = b["qty"] + delta
     if new < 0:
         raise ValueError("Không cho phép tồn kho âm")
@@ -309,6 +470,118 @@ def do_adjust(con, bid, delta, note):
         raise ValueError(f"Ô {b['zone']}-{b['bin']:02d} đã có lô khác. Lô đã về 0 không tăng lại được, hãy nhận hàng thành lô mới")
     con.execute("UPDATE batches SET qty=? WHERE id=?", (new, bid))
     log(con, "ADJ", b["product_id"], b["batch_no"], delta, note, bid=bid)
+    audit(con, "storage", "Điều chỉnh tồn kho", b["batch_no"], f"{b['sku']}: {delta:+d} thùng ({note})")
+
+
+# ---------- Chất lượng lô, điều chuyển 2 đầu, kiểm kê (Lưu kho CV3, CV4) ----------
+QS = ("ok", "hold", "quarantine")   # ok | tạm giữ | cách ly QC; lô khác 'ok' bị loại khỏi FEFO và tồn khả dụng
+
+
+def set_quality(con, bid, st, note=""):
+    """Đổi trạng thái chất lượng 1 lô (sự cố nhiệt độ, chờ QC). Lô đang giữ hàng cho đơn thì không chuyển khỏi 'ok'."""
+    if st not in QS:
+        raise ValueError("Trạng thái chất lượng không hợp lệ (ok / hold / quarantine)")
+    b = con.execute("SELECT b.*, p.sku FROM batches b JOIN products p ON p.id=b.product_id WHERE b.id=?", (bid,)).fetchone()
+    if not b:
+        raise ValueError("Không tìm thấy lô hàng")
+    if st != "ok" and b["reserved"] > 0:
+        raise ValueError(f"Lô đang giữ {b['reserved']} thùng cho đơn hàng, không thể chuyển sang {st}")
+    con.execute("UPDATE batches SET q_status=? WHERE id=?", (st, bid))
+    note = note or f"Chuyển trạng thái lô sang {st}"
+    audit(con, "storage", "Cập nhật trạng thái QC", b["batch_no"], f"{b['sku']} ({b['zone']}-{b['bin']:02d}) → {st}: {note}")
+    if st != "ok":
+        notify_team(con, "picking", f"Lô {b['batch_no']} ({b['sku']}) vừa chuyển sang '{st}', tạm loại khỏi danh sách lấy FEFO.", b["batch_no"])
+
+
+def start_transfer(con, bid, to_zone, to_bin, note=""):
+    """Điều chuyển bước 1 (xuất nguồn): kiểm khu đích đúng loại kho, ô có thật và trống, đủ sức chứa;
+    khóa lô (không soạn, không điều chỉnh) cho tới khi xác nhận nhập đích."""
+    b = con.execute("SELECT b.*, p.sku, p.storage FROM batches b JOIN products p ON p.id=b.product_id WHERE b.id=?", (bid,)).fetchone()
+    if not b or b["qty"] <= 0:
+        raise ValueError("Lô hàng không tồn tại hoặc đã hết")
+    if b["locked"]:
+        raise ValueError("Lô đang khóa kiểm kê hoặc đang điều chuyển")
+    z = con.execute("SELECT * FROM zones WHERE code=?", (to_zone,)).fetchone()
+    if not z:
+        raise ValueError("Khu đích không tồn tại")
+    if z["storage"] != b["storage"]:
+        raise ValueError(f"Hàng '{b['storage']}' không được chuyển sang {z['name']} ({z['storage']})")
+    if not 1 <= to_bin <= zone_bins(z):
+        raise ValueError(f"Ô {to_bin} không có trong {z['name']} (1..{zone_bins(z)})")
+    if b["zone"] == to_zone and b["bin"] == to_bin:
+        raise ValueError("Vị trí đích trùng với vị trí hiện tại")
+    if to_zone != b["zone"] and zone_used(con, to_zone) + b["qty"] > z["cap"]:
+        raise ValueError(f"{z['name']} không đủ sức chứa cho {b['qty']} thùng")
+    busy = con.execute("SELECT batch_no FROM batches WHERE zone=? AND bin=? AND qty>0 AND id!=?", (to_zone, to_bin, bid)).fetchone()
+    if busy:
+        raise ValueError(f"Ô {to_zone}-{to_bin:02d} đang chứa lô {busy['batch_no']}")
+    con.execute("UPDATE batches SET locked=1 WHERE id=?", (bid,))
+    con.execute("""INSERT INTO transfers (batch_id,sku,batch_no,from_zone,from_bin,to_zone,to_bin,qty,status,note,created_by,created_at)
+                   VALUES (?,?,?,?,?,?,?,?,'in_transit',?,?,?)""",
+                (bid, b["sku"], b["batch_no"], b["zone"], b["bin"], to_zone, to_bin, b["qty"],
+                 note or "Tối ưu vị trí / Re-slotting", actor()[0], now_iso()))
+    audit(con, "storage", "Tạo lệnh điều chuyển (Xuất nguồn)", b["batch_no"],
+          f"Chuyển {b['qty']} thùng {b['sku']} từ {b['zone']}-{b['bin']:02d} → {to_zone}-{to_bin:02d} (đang vận chuyển)")
+
+
+def end_transfer(con, tid, cancel=False):
+    """Điều chuyển bước 2: xác nhận nhập đích (đổi vị trí lô) hoặc hủy lệnh; luôn mở khóa lô."""
+    tr = con.execute("SELECT * FROM transfers WHERE id=?", (tid,)).fetchone()
+    if not tr or tr["status"] != "in_transit":
+        raise ValueError("Lệnh điều chuyển không tồn tại hoặc đã xử lý")
+    un = actor()[0]
+    if cancel:
+        con.execute("UPDATE transfers SET status='cancelled', confirmed_by=?, completed_at=? WHERE id=?", (un, now_iso(), tid))
+        con.execute("UPDATE batches SET locked=0 WHERE id=?", (tr["batch_id"],))
+        audit(con, "storage", "Hủy điều chuyển", tr["batch_no"], f"Hủy lệnh chuyển sang {tr['to_zone']}-{tr['to_bin']:02d}")
+        return
+    busy = con.execute("SELECT batch_no FROM batches WHERE zone=? AND bin=? AND qty>0 AND id!=?",
+                       (tr["to_zone"], tr["to_bin"], tr["batch_id"])).fetchone()
+    if busy:
+        raise ValueError(f"Ô đích {tr['to_zone']}-{tr['to_bin']:02d} hiện đã bị chiếm bởi {busy['batch_no']}")
+    con.execute("UPDATE batches SET zone=?, bin=?, locked=0 WHERE id=?", (tr["to_zone"], tr["to_bin"], tr["batch_id"]))
+    con.execute("UPDATE transfers SET status='completed', confirmed_by=?, completed_at=? WHERE id=?", (un, now_iso(), tid))
+    b = con.execute("SELECT product_id FROM batches WHERE id=?", (tr["batch_id"],)).fetchone()
+    log(con, "ADJ", b["product_id"], tr["batch_no"], 0,
+        f"Chuyển vị trí {tr['from_zone']}-{tr['from_bin']:02d} → {tr['to_zone']}-{tr['to_bin']:02d}", bid=tr["batch_id"])
+    audit(con, "storage", "Xác nhận nhập đích điều chuyển", tr["batch_no"], f"Hoàn tất chuyển {tr['sku']} vào {tr['to_zone']}-{tr['to_bin']:02d}")
+
+
+def open_count(con, bid, note=""):
+    """Mở đợt kiểm kê 1 lô: chốt số tồn hệ thống (cut-off) và khóa lô để không bị soạn/điều chỉnh khi đang đếm."""
+    b = con.execute("SELECT b.*, p.sku FROM batches b JOIN products p ON p.id=b.product_id WHERE b.id=?", (bid,)).fetchone()
+    if not b or b["qty"] <= 0:
+        raise ValueError("Lô hàng không tồn tại hoặc hết tồn")
+    if b["locked"]:
+        raise ValueError("Lô này đang được khóa trong một đợt kiểm kê/điều chuyển khác")
+    con.execute("UPDATE batches SET locked=1 WHERE id=?", (bid,))
+    con.execute("""INSERT INTO cycle_counts (batch_id,zone,bin,sku,batch_no,q_system,status,note,created_by,created_at)
+                   VALUES (?,?,?,?,?,?,'open',?,?,?)""",
+                (bid, b["zone"], b["bin"], b["sku"], b["batch_no"], b["qty"], note or "Kiểm kê theo điểm rủi ro ABC",
+                 actor()[0], now_iso()))
+    audit(con, "storage", "Mở đợt kiểm kê (Khóa vị trí)", b["batch_no"], f"Khóa {b['zone']}-{b['bin']:02d} ({b['sku']}, tồn hệ thống {b['qty']})")
+
+
+def approve_count(con, cid, reject=False):
+    """Duyệt (hoặc từ chối) kết quả kiểm kê, luôn mở khóa lô. Duyệt thì cộng/trừ đúng phần LỆCH (variance)
+    vào tồn hiện tại qua do_adjust (không ghi đè bằng số đếm): hàng đã soạn trước khi khóa vẫn có thể xuất
+    trong lúc đếm, ghi đè sẽ làm tồn sai."""
+    c = con.execute("SELECT * FROM cycle_counts WHERE id=?", (cid,)).fetchone()
+    if not c or c["status"] not in ("pending_approve", "recount", "open"):
+        raise ValueError("Đợt kiểm kê đã đóng")
+    un = actor()[0]
+    con.execute("UPDATE batches SET locked=0 WHERE id=?", (c["batch_id"],))   # mở trước: do_adjust chặn lô đang khóa
+    if reject:
+        con.execute("UPDATE cycle_counts SET status='rejected', approved_by=? WHERE id=?", (un, cid))
+        audit(con, "storage", "Từ chối điều chỉnh kiểm kê", c["batch_no"], "Giữ nguyên tồn hệ thống và mở khóa vị trí")
+        return
+    if c["q_physical"] is None:
+        raise ValueError("Chưa nhập số lượng đếm thực tế")
+    if c["variance"]:
+        do_adjust(con, c["batch_id"], c["variance"], f"Duyệt kiểm kê #{cid}: {c['rca_hint'] or ''}".strip())
+    con.execute("UPDATE cycle_counts SET status='approved', approved_by=? WHERE id=?", (un, cid))
+    audit(con, "storage", "Phê duyệt kiểm kê", c["batch_no"],
+          f"Lệch {c['variance']:+d} thùng (đếm {c['q_physical']}, hệ thống lúc chốt {c['q_system']}), cấp duyệt: {c['approval_level']}")
 
 
 def ledger_gaps(con):
@@ -330,7 +603,7 @@ def run(fn, *args):
     try:
         with con:              # with con = 1 transaction, lỗi thì rollback toàn bộ
             lock(con)
-            fn(con, *args)
+            r = fn(con, *args)
     except ValueError as e:
         return bad(str(e))
     except sqlite3.IntegrityError:   # DB tự chặn (vd tồn âm) -> báo dễ hiểu thay vì lỗi 500
@@ -338,4 +611,4 @@ def run(fn, *args):
     finally:
         con.close()
     from flask import jsonify
-    return jsonify(ok=True)
+    return jsonify(ok=True, **(r if isinstance(r, dict) else {}))   # hàm trả dict -> gửi kèm (vd số biên bản)

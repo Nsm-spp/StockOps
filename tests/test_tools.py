@@ -12,7 +12,7 @@ from unittest import mock
 from wms import core, create_app
 from wms import db as dbm
 from wms.ai import tools
-from wms.roles import ROLES, can
+from wms.roles import PERMS, ROLES, can
 
 ADMIN, PICK = {"role": "admin"}, {"role": "picking"}
 
@@ -53,7 +53,7 @@ class ToolsTest(unittest.TestCase):
         self.assertNotIn("get_lots", {s["function"]["name"] for s in tools.specs("shipping")})
 
     def test_ngoai_quyen_bi_chan(self):
-        self.assertEqual(self.call("get_pos", user=PICK), {"error": "Không có quyền: Xem đơn mua (PO)"})
+        self.assertEqual(self.call("get_pos", user=PICK), {"error": "Không có quyền: " + PERMS["po.view"][0]})
 
     def test_tham_so_hong(self):
         for args in ['{sku:', '[]', '{"near_days": "abc"}', '{"near_days": true}', '{"near_days": 999}']:

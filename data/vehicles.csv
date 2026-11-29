@@ -1,7 +1,7 @@
-﻿plate,driver,kind
-51C-123.45,Nguyễn Văn An,dry
-51D-678.90,Trần Minh Bảo,cold
-51C-246.80,Lê Hoàng Phúc,dry
-51D-135.79,Phạm Thị Thu Hà,cold
-51C-357.91,Võ Thanh Sơn,dry
-51D-468.02,Huỳnh Gia Bảo,cold
+﻿plate,driver,kind,cap_qty,cap_kg,cap_m3,cost_trip
+51C-123.45,Nguyễn Văn An,dry,400,5000,20,1600000
+51D-678.90,Trần Minh Bảo,cold,260,3500,14,2100000
+51C-246.80,Lê Hoàng Phúc,dry,400,5000,20,1600000
+51D-135.79,Phạm Thị Thu Hà,cold,260,3500,14,2100000
+51C-357.91,Võ Thanh Sơn,dry,400,5000,20,1600000
+51D-468.02,Huỳnh Gia Bảo,cold,260,3500,14,2100000

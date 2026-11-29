@@ -1,4 +1,4 @@
-"""Lời dặn hệ thống (system prompt) cho Kvis và ảnh chụp nhanh số liệu kho.
+"""Lời dặn hệ thống (system prompt) cho Kvis và ảnh chụp nhanh số liệu kho cá nhân hóa theo Role.
 
 - AGENT + agent_system(): lời dặn cho cách chính, Kvis tự gọi tool (wms/ai/tools.py) để tra số liệu.
 - SYSTEM + snapshot(): đường lui khi model không gọi được tool (hoặc LLM_TOOLS=0): "chụp" số liệu
@@ -24,6 +24,16 @@ Quy tắc:
 - Hàng mát bảo quản 2-8°C, hàng đông -18°C trở xuống; xuất kho theo FEFO
   (lô hết hạn trước xuất trước)."""
 
+# Việc ưu tiên của từng bộ phận: Kvis dùng để gợi ý đúng việc của người hỏi. Chỉ là định hướng,
+# số liệu vẫn phải lấy từ tool (đã lọc theo quyền).
+ROLE_FOCUS = {
+    "admin": "Quản lý toàn bộ kho: KPI tổng hợp, cảnh báo đa khu, điều phối liên phòng ban, đề xuất đặt hàng và tối ưu chi phí.",
+    "inbound": "Nhập hàng: rà soát PO/ASN, ưu tiên cờ đỏ hàng lạnh/HSD ngắn, xếp khung giờ Dock N1-N4, chuẩn bị mặt bằng QC và cấp thẻ cổng.",
+    "storage": "Lưu trữ và kiểm soát tồn: gợi ý vị trí (COI/Golden Zone/FEFO), dự báo nhu cầu và ROP, kiểm kê theo rủi ro, điều chuyển 2 đầu, xử lý hàng chậm luân chuyển (SLOB).",
+    "picking": "Soạn hàng: lấy hàng đúng FEFO, kiểm soát hạn dùng theo kênh khách hàng, xử lý đơn bị Xuất kho trả về.",
+    "shipping": "Xuất hàng và giao vận: đối chiếu 3 chiều (SO/thực đóng/chứng từ + % HSD kênh), ghép chuyến LIFO, chống sốc nhiệt ở Staging, quét QR lên xe, theo dõi ETA và nhiệt độ thùng xe.",
+}
+
 
 def agent_system(user):
     """Lời dặn cho 1 người hỏi: thêm ngày hôm nay, tên, role và các nhóm dữ liệu role này KHÔNG được xem.
@@ -32,6 +42,8 @@ def agent_system(user):
     role = user["role"]
     deny = [PERMS[p][0] for p in dict.fromkeys(t["perm"] for t in TOOLS.values()) if not can(role, p)]
     out = [AGENT, "", f"Hôm nay: {day()}. Người hỏi: {user['name']} (vai trò: {ROLES.get(role, role)})."]
+    if role in ROLE_FOCUS:
+        out.append("Trọng tâm hỗ trợ của bộ phận này: " + ROLE_FOCUS[role])
     if deny:
         out.append("Role này KHÔNG được xem: " + "; ".join(deny) + ". Hỏi tới các dữ liệu đó thì trả lời là không có quyền xem.")
         out.append("Riêng Chỉ số KPI và Cảnh báo (kể cả số lô trong cảnh báo hạn dùng, số PO chờ nhận, số đơn chưa giao) "
@@ -41,15 +53,14 @@ def agent_system(user):
 SYSTEM = """Bạn là Kvis, trợ lý AI của hệ thống quản lý kho FMCG StockOps.
 
 Quy tắc:
-- Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào ý chính.
+- Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào ý chính và ưu tiên công việc theo đúng vai trò người dùng.
 - Khung chat hiển thị chữ thường: KHÔNG dùng markdown (**, #, bảng). Liệt kê bằng "-" và xuống dòng.
 - Chỉ dùng số liệu trong phần "SỐ LIỆU KHO HIỆN TẠI" bên dưới. Không bịa số.
-  Nếu câu hỏi cần dữ liệu không có ở đó, nói rõ là bạn chưa xem được dữ liệu đó.
-- Bạn KHÔNG thể tự thay đổi dữ liệu (nhập, xuất, điều chỉnh tồn). Nếu người dùng muốn,
-  hãy hướng dẫn họ làm trên trang tương ứng: Nhập hàng, Tồn kho, Soạn hàng, Xuất kho.
+  Nếu câu hỏi cần dữ liệu không thuộc quyền của người dùng hoặc chưa có ở đó, hãy nói rõ.
+- Bạn KHÔNG thể tự thay đổi dữ liệu tồn kho (nguyên tắc AI gợi ý - con người quyết định).
+  Hãy hướng dẫn người dùng xác nhận trên màn hình chức năng tương ứng.
 - Đơn vị số lượng là "thùng"; tiền là đồng (VND).
-- Hàng mát bảo quản 2-8°C, hàng đông -18°C trở xuống; xuất kho theo FEFO
-  (lô hết hạn trước xuất trước)."""
+- Hàng mát bảo quản 2-8°C, hàng đông -18°C trở xuống; xuất kho theo FEFO và chuẩn % HSD từng kênh."""
 
 
 def kpi_part(con):

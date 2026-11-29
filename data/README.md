@@ -47,23 +47,26 @@ Không cần lo 3 chuyện sau, lệnh nạp tự hiểu:
 
 ## Các file và ý nghĩa từng cột
 
-Thứ tự nạp: khu → sản phẩm → xe → tài khoản → lô → PO → đơn bán → picks → sổ giao dịch.
+Thứ tự nạp: khu → sản phẩm → xe → tài khoản → khách hàng → lô → PO → đơn bán → picks → sổ giao dịch.
 
 **zones.csv** (khu kho): `code` mã khu · `name` tên · `storage` loại kho · `cap` sức chứa (thùng) · `tmin`, `tmax` ngưỡng nhiệt độ · `temp`, `hum` nhiệt độ, độ ẩm hiện tại · `racks` × `bays` × `levels` = số dãy kệ × số ô mỗi dãy × số tầng = số ô của khu.
 Kho mát đang để 9.1°C, cố ý vượt ngưỡng 8°C để Dashboard có cảnh báo nhiệt độ.
 
 **products.csv** (danh mục SKU, lấy từ file `StockOps_DanhMuc_FMCG-v2.xlsx`): `sku` · `name` · `cat` ngành hàng · `unit` đơn vị · `storage` loại kho · `price` giá vốn (đ/thùng) · `safety` tồn an toàn (thùng) · `supplier` nhà cung cấp · `barcode` mã vạch EAN-13 · `pack` số đơn vị lẻ/thùng · `dims` kích thước thùng (cm) · `vol` thể tích thùng (m³) · `tmin`, `tmax` nhiệt độ bảo quản · `shelf` hạn sử dụng (ngày) · `fefo` ngưỡng cảnh báo FEFO (ngày) · `qc` 1 = phải kiểm QC khi nhập · `abc` hạng A/B/C.
 Khác với file Excel: "Kho thường" và "Kho khô" cùng vào khu DRY (`storage` = `dry`), nhiệt độ riêng của từng loại vẫn giữ ở `tmin`/`tmax`. Excel không có `safety` và `supplier` nên đã tự đặt (tên nhà cung cấp là tên giả).
+Cột thêm từ migration 011 (có thể bỏ trống = mặc định): `weight_kg` kg/thùng (mặc định 10) · `fragile` 1 = dễ vỡ/móp, xếp tầng trên khi lên xe · `lead_days` số ngày nhà cung cấp giao (mặc định 2). File hiện chưa có 3 cột này: thêm cột vào dòng 1 rồi điền số thật để xếp tải và tính ROP đúng hơn.
 
-**vehicles.csv** (đội xe): `plate` biển số · `driver` tài xế · `kind` `dry` = xe thường, `cold` = xe lạnh (hàng mát/đông phải đi xe lạnh).
+**vehicles.csv** (đội xe): `plate` biển số · `driver` tài xế · `kind` `dry` = xe thường, `cold` = xe lạnh (hàng mát/đông phải đi xe lạnh) · `cap_qty` số thùng tối đa · `cap_kg` tải trọng (kg) · `cap_m3` thể tích thùng xe (m³) · `cost_trip` chi phí 1 chuyến (đ), dùng khi ghép chuyến.
 
 **users.csv** (tài khoản): `username` · `name` · `role` · `active` 1 = dùng được, 0 = khóa · `created_at` ngày tạo. Quyền từng role xem `docs/roles.md`.
 
+**customers.csv** (khách hàng, tên giả): `name` (phải trùng đúng tên trong `sos.csv`) · `channel` `sieuthi` | `daily` | `taphoa` · `min_shelf_pct` % hạn dùng còn lại tối thiểu khi giao (siêu thị 65, đại lý 50, tạp hóa 40) · `route_zone` tuyến giao (vd Q1, Q7) · `unload_min` phút dỡ hàng. Tạo đơn bán cho khách có trong file thì kênh và % HSD tự lấy từ đây.
+
 **batches.csv** (lô hàng): `id` · `sku` · `batch_no` số lô · `exp` hạn dùng · `qty` thực có (thùng) · `reserved` đang giữ cho đơn đã soạn · `zone` khu · `bin` ô kệ (1 tới số ô của khu; mỗi ô chỉ 1 lô còn hàng).
 
-**pos.csv** (đơn mua): `po_no` · `sku` · `qty` số đặt · `eta` ngày dự kiến về · `status` · `recv` số thùng đạt · `dmg` số thùng hỏng.
+**pos.csv** (đơn mua): `po_no` · `sku` · `qty` số đặt · `eta` ngày dự kiến về · `status` (`pending` | `received` | `rejected`) · `recv` số thùng đạt · `dmg` số thùng hỏng · `plan_status` bước kế hoạch nhập (`draft` → `validated` → `scheduled` → `ready_area` → `arrived` → `received`). Các cột ASN, Dock, thẻ cổng (`asn_no`, `asn_exp`, `dock`, `slot_time`, `gate_pass`...) bỏ trống được.
 
-**sos.csv** (đơn bán): `id` · `so_no` · `customer` khách · `sku` · `qty` · `due` hạn giao · `status` · `plate` xe chở · `on_time` 1 = giao đúng hạn, 0 = trễ.
+**sos.csv** (đơn bán): `id` · `so_no` · `customer` khách · `sku` · `qty` · `due` hạn giao · `status` · `plate` xe chở · `on_time` 1 = giao đúng hạn, 0 = trễ · `channel`, `min_shelf_pct`, `route_zone` lấy theo khách trong `customers.csv`. Chuyến xe (`trip_id`), đợt kiểm kê và nhật ký là dữ liệu vận hành, không nằm trong CSV.
 
 **picks.csv** (hàng đã soạn cho đơn, lô nào bao nhiêu): `so_id` · `batch_id` · `qty` · `released` 1 = đã trả lại lô (hủy đơn hoặc soạn lại).
 
@@ -75,7 +78,9 @@ Khác với file Excel: "Kho thường" và "Kho khô" cùng vào khu DRY (`stor
 |---|---|
 | `storage` | `dry` kho khô · `chilled` kho mát · `frozen` kho đông · `cosmetics` hóa mỹ phẩm |
 | `role` | `admin` · `inbound` nhập kho · `storage` lưu kho · `picking` soạn hàng · `shipping` xuất kho |
-| `pos.status` | `pending` chờ nhận · `received` đã nhận |
+| `pos.status` | `pending` chờ nhận · `received` đã nhận · `rejected` từ chối cả chuyến tại Dock |
+| `channel` | `sieuthi` siêu thị · `daily` đại lý / nhà hàng · `taphoa` tạp hóa |
+| `batches.q_status` | `ok` đạt · `hold` tạm giữ · `quarantine` cách ly QC (2 loại sau không được soạn FEFO) |
 | `sos.status` | `new` mới · `picked` đã soạn · `shipping` đang giao · `delivered` đã giao · `cancelled` đã hủy |
 | `txs.kind` | `IN` nhập · `OUT` xuất · `ADJ` điều chỉnh |
 
