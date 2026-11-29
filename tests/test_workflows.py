@@ -110,7 +110,7 @@ class InboundTest(Base):
         r = c.post(f"/api/pos/{p1}/arrive", json={"plate": "51D-999.01", "driver": "Tài xế thử"})
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.get_json()["gate_pass"].startswith("GP-"))
-        r = c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-SYN-01", "exp": day(12), "qty": 100, "to_qc": True})
+        r = c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-SYN-01", "exp": day(12), "qty": 100})
         self.assertEqual(r.status_code, 200, r.get_json())
         self.assertEqual(self.val("SELECT q_status FROM batches WHERE batch_no='L-SYN-01'"), "quarantine")
         self.assertEqual(self.val("SELECT plan_status FROM pos WHERE id=?", (p1,)), "received")
@@ -137,6 +137,35 @@ class InboundTest(Base):
         self.assertEqual(r.get_json()["rej_no"], "RTV-002")
         rejs = c.get("/api/pos/rejections").get_json()
         self.assertEqual({x["kind"] for x in rejs}, {"full", "partial"})
+        self.ledger_ok()
+
+
+    def test_sku_qc_trong_danh_muc_bat_buoc_cach_ly(self):
+        """Quy định Nhập hàng số 4: SKU có QC = Có thì lô vào khu cách ly, không lên thẳng kệ bán."""
+        with self.con:
+            self.con.execute("UPDATE products SET qc=1 WHERE id=?", (self.chl,))
+        c = self.login("nhap01")
+        p1 = self.po(c, self.chl, 20)   # không đánh dấu QC khi tạo
+        self.assertEqual(self.val("SELECT need_qc FROM pos WHERE id=?", (p1,)), 1)
+        self.assertEqual(c.post(f"/api/pos/{p1}/asn", json={"asn_no": "A1", "need_qc": 0}).status_code, 200)
+        self.assertEqual(self.val("SELECT need_qc FROM pos WHERE id=?", (p1,)), 1)   # không tắt được
+        self.assertEqual(c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-QC", "exp": day(20), "qty": 20}).status_code, 200)
+        self.assertEqual(self.val("SELECT q_status FROM batches WHERE batch_no='L-QC'"), "quarantine")
+
+    def test_nhan_vao_o_ke_goi_y(self):
+        c = self.login("nhap01")
+        p1 = self.po(c, self.dry, 30)
+        hint = next(o for o in c.get("/api/pos").get_json() if o["id"] == p1)["slot_hint"]
+        self.assertTrue(hint and hint["loc"].startswith("DRY-"), hint)
+        busy = self.batch(self.dry, "L-CHIEM", 300, 5, "DRY")
+        taken = self.con.execute("SELECT zone || '-' || printf('%02d', bin) FROM batches WHERE id=?", (busy,)).fetchone()[0]
+        r = c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-X", "exp": day(300), "qty": 30, "loc": taken})
+        self.assertEqual(r.status_code, 400)   # ô đang có lô khác
+        self.assertEqual(c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-X", "exp": day(300), "qty": 30, "loc": "khong-hop-le!"}).status_code, 400)
+        free = core.free_bin(self.con, "DRY")
+        r = c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-OK", "exp": day(300), "qty": 30, "loc": f"DRY-{free:02d}"})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(self.val("SELECT bin FROM batches WHERE batch_no='L-OK'"), free)
         self.ledger_ok()
 
 

@@ -360,9 +360,9 @@ function renderDockGantt(trips) {
 async function render() {
   [b, prods] = await Promise.all([api("/outbound/board"), api("/products")]);
   const tabs = `<div class="tabs">
-    <button class="${tab === "m1" ? "on" : ""}" onclick="obTab('m1')">Mục 1 · Đơn hàng & Chứng từ 3 chiều (${b.ready_queue.length})</button>
-    <button class="${tab === "m2" ? "on" : ""}" onclick="obTab('m2')">Mục 2 · Ghép chuyến, LIFO 2D & Cửa xuất (${b.trips.length})</button>
-    <button class="${tab === "m3" ? "on" : ""}" onclick="obTab('m3')">Mục 3 · Staging, Quét QR & Giám sát ETA/Nhiệt</button>
+    <button class="${tab === "m1" ? "on" : ""}" onclick="obTab('m1')">1. Đối chiếu đơn & chứng từ (${b.ready_queue.length})</button>
+    <button class="${tab === "m2" ? "on" : ""}" onclick="obTab('m2')">2. Ghép chuyến & xếp xe (${b.trips.length})</button>
+    <button class="${tab === "m3" ? "on" : ""}" onclick="obTab('m3')">3. Bốc hàng & theo dõi giao</button>
   </div>`;
 
   let content = "";
@@ -389,7 +389,7 @@ async function render() {
       <td>${o.status === "delivered" ? (o.on_time ? `<span class="tag ok">Đúng hạn</span>` : `<span class="tag bad">Trễ hạn</span>`) : "-"}<small>${esc(o.epod_note || "")}</small></td></tr>`).join("");
 
     content = `<div class="card"><div class="head card-head"><h2>Bảng Hàng đợi kiểm duyệt (Ready-to-Ship Queue từ Nhóm 3)</h2>
-        ${can("so.create") ? `<button class="btn sm" onclick="obCreateSoModal('manual')">+ Tạo đơn xuất (SO) / Upload file</button>` : ""}</div>
+        </div>
         ${table(["SO / Khách & Kênh", "Hàng hóa", "Đủ 100%", "Check HSD kênh", "Hạn SLA", "Trạng thái / Cảnh báo", ""], qRows)}</div>
       <div class="card"><h2>Đơn đang giao & Lịch sử đã giao (e-POD)</h2>${table(["Đơn", "Hàng hóa", "Xe", "Trạng thái", "Đúng hạn / e-POD"], histRows)}</div>`;
   } else if (tab === "m2") {
@@ -487,15 +487,15 @@ async function render() {
         ${kpi("Cảnh báo nhiệt / SLA đang xử lý", ek.active_alerts, "Staging lạnh & thùng xe In-Transit")}
         ${kpi("Thiệt hại đã ngăn chặn", vnd(ek.prevented_vnd), "Lô lạnh cứu kịp + tránh phạt hoàn đơn")}
       </div>
-      <div class="card"><h2>CV5 · Khu chờ xuất Staging Monitor (Chống sốc nhiệt hàng lạnh)</h2>${table(["Đơn", "Hàng hóa / Giá trị", "Thời gian lưu tại Khu 6", "Hành động nhanh"], stgRows)}</div>
-      <div class="card"><h2>CV5 · Trạm Quét mã QR đối chiếu lên xe (Theo thứ tự LIFO)</h2>${scanHtml}</div>
+      <div class="card"><h2>Hàng đang chờ ở khu xuất (theo dõi thời gian hàng lạnh nằm ngoài)</h2>${table(["Đơn", "Hàng hóa / Giá trị", "Thời gian lưu tại Khu 6", "Hành động nhanh"], stgRows)}</div>
+      <div class="card"><h2>Quét mã đơn khi bốc lên xe (đơn giao sau lên trước)</h2>${scanHtml}</div>
       ${transitHtml}`;
   }
 
-  return `<div class="head"><div><h1>Xuất kho & Giao vận (Outbound Control Tower)</h1>
+  return `<div class="head"><div><h1>Xuất kho & giao hàng</h1>
     <p class="sub">Đối chiếu 3 chiều & chuẩn % HSD kênh · Ghép chuyến LIFO 2D · Chống sốc nhiệt Staging, Quét QR & Giám sát ETA</p></div>
-    <div class="tools">${can("so.create") ? `<button class="btn" onclick="obCreateSoModal('manual')">+ Tạo đơn xuất (SO)</button>` : ""}</div></div>
+    <div class="tools">${can("so.create") ? `<button class="btn" onclick="obCreateSoModal('manual')">+ Tạo đơn bán (nhập tay / Excel)</button>` : ""}</div></div>
     ${tabs}${content}`;
 }
 
-export const page = { perm: ["so.ship", "so.deliver"], id: "ship", name: "Xuất kho", desc: "Chứng từ, LIFO 2D & ETA", icon: "ship", render };
+export const page = { perm: ["so.ship", "so.deliver"], id: "ship", name: "Xuất kho", desc: "Đối chiếu, ghép chuyến, giao", icon: "ship", render };

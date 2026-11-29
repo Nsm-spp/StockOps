@@ -55,12 +55,13 @@ function invCountSubmit(cid, qSys) {
   ], (v) => api(`/storage/counts/${cid}/submit`, "POST", v), "Ghi nhận số đếm");
 }
 
-async function invCreatePo(pid, qty, sku) {
-  try {
-    await api("/pos", "POST", { product_id: pid, qty });
-    toast(`Đã tạo PO bổ sung ${qty} thùng ${sku}`);
-    window.route();
-  } catch (x) { toast(x.message, false); }
+// Đặt bổ sung: mở form xác nhận (sửa được số lượng, ngày về) thay vì tạo PO ngay khi lỡ tay bấm
+function invCreatePo(pid, qty, sku) {
+  const d1 = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  form(`Đặt bổ sung ${sku} (gợi ý theo ROP)`, [
+    { k: "qty", label: "Số lượng đặt (thùng)", type: "number", val: qty },
+    { k: "eta", label: "Ngày dự kiến về", type: "date", val: d1 },
+  ], (v) => api("/pos", "POST", { ...v, product_id: pid }), "Tạo PO");
 }
 
 Object.assign(window, { invTab, invAdj, invQc, invTransferModal, runSlotSuggest, invCountSubmit, invCreatePo });
@@ -69,11 +70,11 @@ async function render() {
   [inv, intel, prods] = await Promise.all([api("/inventory"), api("/storage/intel"), api("/products")]);
   const KIND = { IN: ["Nhập", "ok"], OUT: ["Xuất", "info"], ADJ: ["Điều chỉnh", "warn"] };
   const tabs = `<div class="tabs">
-    <button class="${tab === "lots" ? "on" : ""}" onclick="invTab('lots')">CV4 · Tồn theo lô & Điều chuyển 2 đầu</button>
-    <button class="${tab === "slot" ? "on" : ""}" onclick="invTab('slot')">CV1 · Slotting COI/FEFO & Sức chứa</button>
-    <button class="${tab === "rop" ? "on" : ""}" onclick="invTab('rop')">CV2 · Dự báo nhu cầu & ROP</button>
-    <button class="${tab === "cnt" ? "on" : ""}" onclick="invTab('cnt')">CV3 · Kiểm kê ABC & RCA</button>
-    <button class="${tab === "slob" ? "on" : ""}" onclick="invTab('slob')">CV5 · SLOB & Tồn dư thừa</button>
+    <button class="${tab === "lots" ? "on" : ""}" onclick="invTab('lots')">Tồn theo lô & chuyển ô</button>
+    <button class="${tab === "slot" ? "on" : ""}" onclick="invTab('slot')">Xếp ô kệ & sức chứa</button>
+    <button class="${tab === "rop" ? "on" : ""}" onclick="invTab('rop')">Dự báo & đặt bổ sung</button>
+    <button class="${tab === "cnt" ? "on" : ""}" onclick="invTab('cnt')">Kiểm kê</button>
+    <button class="${tab === "slob" ? "on" : ""}" onclick="invTab('slob')">Hàng chậm bán & sắp hết hạn</button>
   </div>`;
 
   let bodyHtml = "";
@@ -126,7 +127,7 @@ async function render() {
            `<tr><td><b>#${i + 1}</b></td><td>${loc(s.zone, s.bin)}</td><td>${esc(s.spot)}</td><td class="r"><b>${s.score}</b></td><td>${s.reasons.map(esc).join(" · ")}</td></tr>`).join(""))}`
       : `<div class="callout bad">${esc(slotRes.error)}</div>`) : `<p class="note">Chọn SKU, số lượng và hạn dùng để hệ thống lọc ràng buộc cứng (nhiệt độ, tương thích, tải trọng) và chấm điểm Top 3 vị trí kệ tốt nhất.</p>`;
 
-    bodyHtml = `<div class="card"><h2>CV1 · Đề xuất vị trí lưu trữ (Ràng buộc cứng + ABC + COI + Golden Zone + FEFO)</h2>
+    bodyHtml = `<div class="card"><h2>Gợi ý ô kệ cho lô mới (đúng khu nhiệt độ, hàng bán chạy gần cửa, lô cận hạn ở chỗ dễ lấy)</h2>
       <form onsubmit="runSlotSuggest(event)" class="tools" style="margin-bottom:14px">
         <select name="product_id" style="min-width:260px">${prods.map((p) => `<option value="${p.id}">${esc(p.sku)} — ${esc(p.name)} (${STORE[p.storage]})</option>`).join("")}</select>
         <input name="qty" type="number" value="80" min="1" placeholder="Số thùng" style="width:120px" required>
@@ -144,13 +145,13 @@ async function render() {
       <td class="r">ROP ${num(d.rop)}<small>SS ${num(d.safety)} · EOQ ${num(d.eoq)}</small></td>
       <td class="r"><b>${d.doc} ngày</b><small>Lead ${d.lead_days} ngày</small></td>
       <td><span class="tag ${aCls[d.alert]}">${esc(d.alert_lbl)}</span>${d.cap_note ? `<small>${esc(d.cap_note)}</small>` : ""}</td>
-      <td class="r">${d.rec_qty > 0 && can("po.create") ? `<button class="btn sm" onclick="invCreatePo(${d.product_id}, ${d.rec_qty}, '${esc(d.sku)}')">Đặt +${num(d.rec_qty)}</button>` : (d.rec_qty > 0 ? `<b>+${num(d.rec_qty)}</b>` : "-")}</td></tr>`).join("");
+      <td class="r">${d.rec_qty > 0 && can("po.create") ? `<button class="btn sm" onclick="invCreatePo(${d.product_id}, ${d.rec_qty}, '${esc(d.sku)}')">Đặt bổ sung ${num(d.rec_qty)}</button>` : (d.rec_qty > 0 ? `<b>+${num(d.rec_qty)}</b>` : "-")}</td></tr>`).join("");
     bodyHtml = `<div class="callout info"><b>Phương pháp:</b> Phân loại Syntetos-Boylan (ADI / CV²), so sánh mô hình ứng viên với Baseline Naive (không thắng Naive thì dùng Naive), tính ROP = d×L + SS, chặn lượng đặt Q bởi sức chứa trống và hạn sử dụng.</div>
       <div class="card"><h2>Dự báo nhu cầu, Nguy cơ thiếu hàng & Đề xuất bổ sung (PO)</h2>
         ${table(["SKU / Phân loại", "Dự báo & Mô hình", "Tồn / IP*", "ROP / SS*", "DOC*", "Cảnh báo", "Đề xuất đặt"], rowsHtml)}</div>`;
   } else if (tab === "cnt") {
     const riskRows = intel.risks.map((r) => `<tr><td><b>${esc(r.sku)}</b> · ${esc(r.batch_no)}<small>${esc(r.name)}</small></td>
-      <td>${loc(r.zone, r.bin)} <span class="tag">ABC: ${r.abc}</span></td>
+      <td>${loc(r.zone, r.bin)} <span class="tag" title="ABC theo tần suất lấy hàng">ABC lấy: ${r.abc}</span></td>
       <td class="r">${num(r.qty)}<small>${vnd(r.value)}</small></td>
       <td><span class="tag ${r.risk_score >= 60 ? "bad" : (r.risk_score >= 35 ? "warn" : "ok")}">${r.risk_score} điểm</span></td>
       <td>${esc(r.reasons)}</td>
@@ -209,10 +210,10 @@ async function render() {
         ${table(["SKU", "FSN / ABC-XYZ", "DIO / Vòng quay*", "Tồn vs Mục tiêu*", "Tồn dư thừa*", "Đề xuất xử lý"], slobRows)}</div>`;
   }
 
-  return `<div class="head"><div><h1>Lưu trữ & Kiểm soát tồn kho (Storage & Inventory)</h1>
+  return `<div class="head"><div><h1>Tồn kho</h1>
     <p class="sub">Slotting COI/FEFO · Dự báo nhu cầu & ROP · Kiểm kê Risk-based RCA · Điều chuyển 2 đầu · Phân tích SLOB</p></div>
     ${can("inv.export") ? `<a class="btn ghost" href="/api/export/inventory.csv">${icon("download")} Xuất CSV</a>` : ""}</div>
     ${tabs}${bodyHtml}`;
 }
 
-export const page = { perm: ["inv.view"], id: "inv", name: "Tồn kho", desc: "Lô, Slotting, ROP & SLOB", icon: "inv", render };
+export const page = { perm: ["inv.view"], id: "inv", name: "Tồn kho", desc: "Lô, ô kệ, dự báo, kiểm kê", icon: "inv", render };

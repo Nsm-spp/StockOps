@@ -7,6 +7,7 @@ from flask import Blueprint, jsonify, request
 
 from ..core import audit, create_po, do_receive, do_reject_po, notify_team, open_po, po_flag, run, zone_bins, zone_used
 from ..db import as_day, as_int, bad, body, day, db, rows, text
+from ..storage_ai import slotting_recommend
 from ..xlsx import excel_date_to_iso, extract_text_from_upload
 
 bp = Blueprint("inbound", __name__)
@@ -53,7 +54,7 @@ def parse_po_text(con, raw_text):
         qty = int(m_q.group()) if m_q else 0
         eta = excel_date_to_iso(eta_raw, day(1))
         asn_exp = excel_date_to_iso(exp_raw, "") if exp_raw else ""
-        need_qc = qc_raw in ("1", "co", "yes", "true", "qc", "x")
+        need_qc = qc_raw in ("1", "co", "yes", "true", "qc", "x")   # SKU qc=1 trong danh mục cộng thêm bên dưới
 
         pp = _plain(p_raw)
         best_p, best_sc = None, 0.0
@@ -79,6 +80,7 @@ def parse_po_text(con, raw_text):
             if best_sc < 0.85:
                 warns.append(f"Khớp gần đúng ({int(best_sc * 100)}%) — cần kiểm tra lại SKU")
             prio = po_flag(best_p["storage"], best_p["shelf"])
+            need_qc = need_qc or bool(best_p["qc"])
             z = zs.get(best_p["storage"])
             if z:
                 zone_code = z["code"]
@@ -186,8 +188,13 @@ def _enrich_po(con, o, busy_slots):
     if o["need_qc"]:
         checklist.append("Lấy mẫu kiểm định chất lượng tại Khu 8 trước khi đẩy lên kệ chính")
 
+    try:   # ô kệ gợi ý cho lệnh cất hàng (Slotting: ràng buộc cứng + ABC lấy hàng + COI + FEFO), người nhận vẫn đổi được
+        top = slotting_recommend(con, o["product_id"], o["qty"], o["asn_exp"] or "")["suggestions"][:1] if o["status"] == "pending" else []
+    except ValueError:
+        top = []
     return {
         **o,
+        "slot_hint": top[0] if top else None,
         "priority": priority,
         "ai_issues": issues,
         "dock_opts": dock_opts,
@@ -271,7 +278,7 @@ def set_asn(con, po_id, d):
     po = open_po(con, po_id)
     no, uom, exp, lot = text(d.get("asn_no")), text(d.get("asn_uom")) or "thùng", text(d.get("asn_exp")), text(d.get("asn_batch"))
     exp = as_day(exp, "HSD dự kiến trên ASN") if exp else None
-    qc = 1 if d.get("need_qc") in (True, 1, "1", "true", "on") else 0
+    qc = 1 if d.get("need_qc") in (True, 1, "1", "true", "on") or po["qc"] else 0   # SKU qc=1 không tắt QC được
     con.execute("UPDATE pos SET asn_no=?, asn_uom=?, asn_exp=?, asn_batch=?, need_qc=? WHERE id=?",
                 (no or None, uom, exp, lot or None, qc, po_id))
     audit(con, "inbound", "Cập nhật ASN", po["po_no"], f"ASN={no or '-'}, UOM={uom}, HSD={exp or '-'}")
@@ -386,7 +393,8 @@ def api_po_reject(po_id):
 @bp.post("/api/pos/<int:po_id>/receive")
 def api_po_receive(po_id):
     """Nhận hàng: tạo lô mới, cất vào đúng khu nhiệt độ, kiểm tra sức chứa, cộng tồn (xem core.do_receive).
-    Body: {batch_no, exp, qty, dmg, zone?, measured_temp?, to_qc?, dmg_reason?};
+    Body: {batch_no, exp, qty, dmg, loc? (vd "DRY-07", ô gợi ý của Slotting), zone?, measured_temp?, dmg_reason?};
+    PO/SKU cần QC thì lô tự vào cách ly;
     zone bỏ trống = tự chọn khu còn trống nhiều nhất; dmg > 0 thì tự lập biên bản trả 1 phần tại Dock."""
     d = body()
     try:
@@ -394,7 +402,11 @@ def api_po_receive(po_id):
         temp = as_temp(d.get("measured_temp"))
     except ValueError as e:
         return bad(str(e))
-    qc = d.get("to_qc") in (True, 1, "1", "true", "on")
+    loc = text(d.get("loc")).upper()
+    m = re.fullmatch(r"([A-Z0-9]+)-(\d{1,3})", loc)
+    if loc and not m:
+        return bad("Ô kệ phải dạng KHU-SỐ, vd DRY-07")
+    zone, b = (m.group(1), int(m.group(2))) if m else (text(d.get("zone")) or None, None)
     # run() khóa trước khi kiểm PO, nên bấm đúp không nhận 1 PO 2 lần
     return run(do_receive, po_id, text(d.get("batch_no")), text(d.get("exp")), ok, dmg,
-               text(d.get("zone")) or None, temp, qc, text(d.get("dmg_reason")))
+               zone, temp, text(d.get("dmg_reason")), b)

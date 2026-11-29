@@ -54,7 +54,8 @@ Kho mát đang để 9.1°C, cố ý vượt ngưỡng 8°C để Dashboard có 
 
 **products.csv** (danh mục SKU, lấy từ file `StockOps_DanhMuc_FMCG-v2.xlsx`): `sku` · `name` · `cat` ngành hàng · `unit` đơn vị · `storage` loại kho · `price` giá vốn (đ/thùng) · `safety` tồn an toàn (thùng) · `supplier` nhà cung cấp · `barcode` mã vạch EAN-13 · `pack` số đơn vị lẻ/thùng · `dims` kích thước thùng (cm) · `vol` thể tích thùng (m³) · `tmin`, `tmax` nhiệt độ bảo quản · `shelf` hạn sử dụng (ngày) · `fefo` ngưỡng cảnh báo FEFO (ngày) · `qc` 1 = phải kiểm QC khi nhập · `abc` hạng A/B/C.
 Khác với file Excel: "Kho thường" và "Kho khô" cùng vào khu DRY (`storage` = `dry`), nhiệt độ riêng của từng loại vẫn giữ ở `tmin`/`tmax`. Excel không có `safety` và `supplier` nên đã tự đặt (tên nhà cung cấp là tên giả).
-Cột thêm từ migration 011 (có thể bỏ trống = mặc định): `weight_kg` kg/thùng (mặc định 10) · `fragile` 1 = dễ vỡ/móp, xếp tầng trên khi lên xe · `lead_days` số ngày nhà cung cấp giao (mặc định 2). File hiện chưa có 3 cột này: thêm cột vào dòng 1 rồi điền số thật để xếp tải và tính ROP đúng hơn.
+Cột thêm từ migration 011: `weight_kg` kg/thùng (số thật của 35 SKU, lấy từ bản Smart Placement) · `fragile` 1 = dễ vỡ/bao bì mềm (bánh mì, mì gói, kem, bánh quy, socola), xếp tầng trên khi lên xe · `lead_days` số ngày nhà cung cấp giao (chưa có trong file, mặc định 2; thêm cột rồi điền số thật để ROP đúng hơn).
+`abc` là ABC theo **giá trị** (dùng cho kiểm kê, ABC-XYZ). Xếp ô kệ dùng ABC theo **tần suất lấy hàng**, hệ thống tự tính. `qc` = 1: mọi lô nhập của SKU này tự vào khu cách ly, Lưu kho đổi về "Đạt" sau khi QC xong.
 
 **vehicles.csv** (đội xe): `plate` biển số · `driver` tài xế · `kind` `dry` = xe thường, `cold` = xe lạnh (hàng mát/đông phải đi xe lạnh) · `cap_qty` số thùng tối đa · `cap_kg` tải trọng (kg) · `cap_m3` thể tích thùng xe (m³) · `cost_trip` chi phí 1 chuyến (đ), dùng khi ghép chuyến.
 

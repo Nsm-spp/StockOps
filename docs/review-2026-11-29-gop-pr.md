@@ -76,7 +76,27 @@ Trong lúc gộp PR, `main` có thêm 7 commit từ phiên khác: quét ảnh nh
 - 3 test cũ của main sửa theo thay đổi của PR: `test_layout` (bảng xe có thêm cột), `test_tools` (câu mô tả quyền `po.view` đổi), `test_core` (Tổng quan chỉ hiện 1 gợi ý đặt hàng mỗi role, xếp SKU thiếu nặng nhất trước).
 - Cú pháp mọi file JS (`node --check`) không lỗi.
 
-## 5. Việc tiếp theo
+## 6. Sửa trải nghiệm người dùng theo tài liệu nghiệp vụ (29/11, sau khi chủ dự án xem)
+
+Đối chiếu với tài liệu `rule_doc/StockOps_QuyTrinh_QuyDinh_QA_5ViTri-v5.docx` và 3 tài liệu nhóm (Nhập hàng – Tài, Lưu kho – Minh, Xuất kho – Nam):
+
+| # | Vấn đề | Đã làm |
+|---|---|---|
+| 1 | Xuất kho phải qua ghép chuyến, không có nút xuất nhanh | **Giữ nguyên** theo chủ dự án: xe tải/container không chạy cho 1 thùng, đúng tài liệu Xuất kho CV2+3 (ghép chuyến theo tuyến + nhiệt độ + tải trọng) |
+| 2 | 2 công thức gợi ý đặt hàng cho 2 con số khác nhau | `core.reorder` dùng đúng công thức ROP/SS/Target của tài liệu Lưu kho CV2 (`storage_ai.demand_and_replenishment`); Tổng quan, Kvis, trang Tồn kho ra cùng 1 số. Nút "Đặt bổ sung" mở form xác nhận thay vì tạo PO ngay |
+| 3 | Bỏ qua cột `abc`, `qc` của danh mục | QC: SKU có `qc = 1` thì PO tự bật "Cần QC", không tắt được, lô nhập **bắt buộc** vào khu cách ly (quy định Nhập hàng số 4; bỏ lựa chọn "Đạt QC — nhập kệ ngay"). ABC: xếp ô kệ dùng ABC theo tần suất lấy (tài liệu Lưu kho CV1), kiểm kê và ABC-XYZ dùng ABC giá trị của danh mục; ghi nhãn rõ trên giao diện |
+| 4 | 3 nút tạo đơn bán | Còn 1 nút "+ Tạo đơn bán (nhập tay / Excel)" ở Xuất kho (tài liệu Xuất kho CV1A); trang Soạn hàng chỉ còn soạn / soạn lại / hủy |
+| 5 | Gợi ý ô kệ không dùng khi nhận hàng | Form nhận hàng điền sẵn ô tốt nhất của Slotting kèm lý do, người nhận đổi được; backend kiểm ô đúng khu, còn trống, đủ sức chứa. Lấy cân nặng thật 35 SKU từ bản Smart Placement (phiên Antigravity, chưa commit) vào `products.csv`, đánh dấu hàng dễ vỡ |
+| 6 | Tên tab khó hiểu (CV1…CV5, SLOB, COI…) | Đổi sang tiếng Việt: "1. Rà soát chứng từ", "Dự báo & đặt bổ sung", "Hàng chậm bán & sắp hết hạn", "2. Ghép chuyến & xếp xe"…; "Chat nội bộ" thành "Nhắn tin phòng ban" để không lẫn với Kvis |
+
+**Smart Placement (nhánh `warehouse-smart-placement`)**: chưa commit, nằm ở worktree của Antigravity. Không gộp được nguyên vì trùng số migration `010`, thêm cột `weight` trùng `weight_kg`, ghi dữ liệu mẫu trong SQL. Phần có giá trị (cân nặng, ý tưởng tải trọng tầng kệ, lịch lễ tăng dự báo) nên làm lại trên nhánh này bằng migration `013` trở đi.
+
+**Tài liệu còn khác với code (cần chủ dự án chốt):**
+- Quy định Nhập hàng số 1: không nhận xe nếu chưa đăng ký Time-slot, nhưng tab 1 vẫn có nút "Nhận nhanh" bỏ qua lịch.
+- Quy định Quản lý kho số 1: chỉ Quản lý được duyệt điều chỉnh sau kiểm kê và đơn đặt bổ sung. Hiện Lưu kho tự duyệt kiểm kê và tự tạo PO được (quyền `inv.adjust`, `po.create`).
+- Q&A chung: chỉ Quản lý xem Tổng quan toàn kho; hiện mọi role xem được (`dash.view`).
+
+## 7. Việc tiếp theo
 
 1. Chạy thử giao diện ở dev (cổng 5001): `python database.py reset` trong worktree, đăng nhập từng role, đi hết 3 luồng.
 2. Gộp `tich-hop-pr` vào `main` (fast-forward), push. Đóng 2 PR trên GitHub kèm link commit gộp, và báo Nsm-spp những chỗ đã sửa.

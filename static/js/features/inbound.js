@@ -164,7 +164,7 @@ async function poAdd(mode = "manual", pre = {}) {
       <label>Đơn vị tính trên ASN<input name="asn_uom" value="thùng"></label>
       <label>Hạn sử dụng dự kiến (ASN)<input name="asn_exp" type="date"></label>
       <label>Cần giữ tạm kiểm tra chất lượng (QC) trước khi bán?
-        <select name="need_qc"><option value="0">Không — đạt là nhập kệ bán ngay</option><option value="1">Có — giữ chỗ khu cách ly QC (Khu 8)</option></select></label>
+        <select name="need_qc"><option value="0">Không (SKU có QC=Có trong danh mục vẫn tự bật)</option><option value="1">Có — giữ chỗ khu cách ly QC (Khu 8)</option></select></label>
       <div class="acts"><button type="button" class="btn ghost" onclick="closeModal()">Hủy</button><button class="btn">Tạo PO</button></div>
     </form>` : `<div>
       <div class="tools" style="margin-bottom:8px">
@@ -329,10 +329,11 @@ function poRecv(id, pre = {}) {
     { k: "exp", label: "Hạn sử dụng thực tế", type: "date", val: pre.exp || o.asn_exp || "" },
     ...(cold ? [{ k: "measured_temp", label: `Nhiệt độ đo tại thùng xe °C (${o.storage === "frozen" ? "yêu cầu ≤ -18°C" : "yêu cầu 2–8°C"})`, val: o.storage === "frozen" ? "-19" : "5", opt: 1 }] : []),
     { k: "qty", label: "Số lượng đạt (thùng — cộng tồn kho)", type: "number", val: pre.qty || o.qty },
+    { k: "loc", label: o.slot_hint ? `Ô kệ cất hàng — gợi ý ${o.slot_hint.spot}: ${o.slot_hint.reasons.join("; ")}` : "Ô kệ cất hàng (bỏ trống = tự chọn ô trống)",
+      val: o.slot_hint ? o.slot_hint.loc : "", opt: 1 },
     { k: "dmg", label: "Số lượng hỏng/móp trả NCC ngay tại Dock (tự lập biên bản RTV)", type: "number", val: 0 },
     { k: "dmg_reason", label: "Lý do trả phần hàng hỏng (nếu SL hỏng > 0)", val: "Thùng móp vỡ lúc dỡ hàng — trả tài xế chở về tại Dock", opt: 1 },
-    ...(o.need_qc ? [{ k: "to_qc", label: "Đưa lô vào trạng thái Cách ly QC?", opts: [["0", "Đạt QC — nhập kệ ngay"], ["1", "Chuyển Cách ly QC (chưa cho soạn)"]] }] : []),
-  ], (v) => api(`/pos/${id}/receive`, "POST", { ...v, to_qc: v.to_qc === "1" }), "Xác nhận nhập kho");
+  ], (v) => api(`/pos/${id}/receive`, "POST", v), o.need_qc ? "Nhập vào khu cách ly QC" : "Xác nhận nhập kho");
 }
 
 // Quét ảnh nhãn thùng hoặc phiếu nhập -> tự tìm PO đang chờ của SKU đó và mở form điền sẵn (nhánh vision)
@@ -382,10 +383,10 @@ async function render() {
   const arrived = pend.filter((o) => o.plan_status === "arrived").length;
 
   const tabs = `<div class="tabs">
-    <button class="${tab === "cv1" ? "on" : ""}" onclick="inbTab('cv1')">CV1 · Rà soát PO / ASN (${pend.length})</button>
-    <button class="${tab === "cv2" ? "on" : ""}" onclick="inbTab('cv2')">CV2 · Lịch xe & Dock N1–N4</button>
-    <button class="${tab === "cv3" ? "on" : ""}" onclick="inbTab('cv3')">CV3 · Mặt bằng & Khu QC</button>
-    <button class="${tab === "cv4" ? "on" : ""}" onclick="inbTab('cv4')">CV4 · Tem nhãn, Nhận kho & Trả tại Dock (${rejs.length})</button>
+    <button class="${tab === "cv1" ? "on" : ""}" onclick="inbTab('cv1')">1. Rà soát chứng từ (${pend.length})</button>
+    <button class="${tab === "cv2" ? "on" : ""}" onclick="inbTab('cv2')">2. Xếp lịch xe vào cửa</button>
+    <button class="${tab === "cv3" ? "on" : ""}" onclick="inbTab('cv3')">3. Chuẩn bị mặt bằng</button>
+    <button class="${tab === "cv4" ? "on" : ""}" onclick="inbTab('cv4')">4. Nhận hàng & trả hàng lỗi (${rejs.length})</button>
   </div>`;
 
   let content = "";
@@ -471,7 +472,7 @@ async function render() {
         ${table(["Số biên bản", "PO / NCC", "Loại & Số lượng", "Nhiệt độ đo & Lý do hiện trường", ""], rejRows)}</div>`;
   }
 
-  return `<div class="head"><div><h1>Nhập hàng & Kế hoạch tiếp nhận (Inbound)</h1>
+  return `<div class="head"><div><h1>Nhập hàng</h1>
     <p class="sub">Quy trình 4 bước: Rà soát PO/ASN → Điều phối Dock N1–N4 → Chuẩn bị mặt bằng/QC → Tem nhãn FEFO, Nhận kho & Từ chối tại Dock</p></div>
     <div class="tools">${can("vision.scan") && (can("po.receive") || can("po.create")) ? `<button class="btn ghost" onclick="poScan()">Quét nhãn / Phiếu nhập (CV)</button>` : ""}
       ${can("po.create") ? `<button class="btn ghost" onclick="poAdd('upload')">Upload Excel PO</button><button class="btn" onclick="poAdd('manual')">+ Tạo PO</button>` : ""}</div></div>
@@ -486,4 +487,4 @@ async function render() {
 
 Object.assign(window, { inbTab, poScan, poAdd, poFillSample, poDownloadTemplate, poRunParse, poSaveParsed, poAsnEdit, poPickOpt, poScheduleModal, poArrive, poRecv, poRejectModal, poPrint, poPrintReject });
 
-export const page = { perm: ["po.view"], id: "inb", name: "Nhập hàng", desc: "PO/ASN, Dock & nhận lô", icon: "inb", render };
+export const page = { perm: ["po.view"], id: "inb", name: "Nhập hàng", desc: "Chứng từ, lịch xe, nhận lô", icon: "inb", render };

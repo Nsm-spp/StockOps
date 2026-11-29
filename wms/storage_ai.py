@@ -31,8 +31,16 @@ def pick_freq_by_sku(con):
     return freq
 
 
+def value_abc(con):
+    """ABC theo GIÁ TRỊ, lấy từ cột products.abc của danh mục FMCG (009_fmcg). Dùng cho kiểm kê và ABC-XYZ.
+    Khác abc_class_map (ABC theo TẦN SUẤT LẤY, dùng xếp ô kệ, tài liệu Lưu kho CV1). SKU chưa có cột abc thì
+    lấy tạm hạng theo tần suất."""
+    freq = abc_class_map(con)
+    return {r["id"]: r["abc"] or freq.get(r["id"], {"abc": "C"})["abc"] for r in rows(con, "SELECT id, abc FROM products")}
+
+
 def abc_class_map(con):
-    """Phân loại ABC theo tần suất lấy hàng (pick lines), không theo doanh thu."""
+    """Phân loại ABC theo tần suất lấy hàng (pick lines), không theo doanh thu (tài liệu Lưu kho CV1, xếp ô kệ)."""
     freq = pick_freq_by_sku(con)
     ps = rows(con, "SELECT id, sku FROM products")
     ranked = sorted(ps, key=lambda p: freq.get(p["id"], 0), reverse=True)
@@ -210,7 +218,7 @@ def demand_and_replenishment(con):
     res_map = {r["product_id"]: r["q"] for r in rows(con, "SELECT product_id, COALESCE(SUM(reserved),0) AS q FROM batches GROUP BY product_id")}
     z_free = {}
     for z in rows(con, "SELECT * FROM zones"):
-        z_free[z["storage"]] = max(0, z["cap"] - zone_used(con, z["code"]))
+        z_free[z["storage"]] = z_free.get(z["storage"], 0) + max(0, z["cap"] - zone_used(con, z["code"]))
 
     abc_map = abc_class_map(con)
     z_val = {"A": 2.05, "B": 1.65, "C": 1.28}   # Z-score mức phục vụ 98% / 95% / 90%
@@ -357,7 +365,7 @@ def cycle_count_risk(con):
     max_freq = max((freq_map.get(b["product_id"], 0) for b in bs), default=1) or 1
     max_err = max((adj_map.get(b["batch_no"], 0) for b in bs), default=1) or 1
     max_ops = max((ops_map.get(b["batch_no"], 0) for b in bs), default=1) or 1
-    abc_map = abc_class_map(con)
+    abc_map = value_abc(con)   # kiểm kê ABC: hạng theo giá trị của danh mục
 
     out = []
     for b in bs:
@@ -388,7 +396,7 @@ def cycle_count_risk(con):
             "batch_id": b["id"], "sku": b["sku"], "name": b["name"], "batch_no": b["batch_no"],
             "zone": b["zone"], "bin": b["bin"], "loc": f"{b['zone']}-{b['bin']:02d}",
             "qty": b["qty"], "value": val, "left_days": left, "q_status": b["q_status"],
-            "locked": bool(b["locked"]), "abc": abc_map.get(b["product_id"], {"abc": "C"})["abc"],
+            "locked": bool(b["locked"]), "abc": abc_map.get(b["product_id"], "C"),
             "risk_score": score, "reasons": "; ".join(reasons),
         })
     out.sort(key=lambda x: -x["risk_score"])
@@ -467,6 +475,7 @@ def picking_route_suggest(con):
 def slob_analysis(con):
     """Phân tích FSN, ABC-XYZ, DIO, nguy cơ hết hạn trước khi bán hết và đề xuất xử lý theo giá trị thu hồi ròng."""
     rep = {x["product_id"]: x for x in demand_and_replenishment(con)}
+    vabc = value_abc(con)   # ABC-XYZ: A/B/C theo giá trị (danh mục), X/Y/Z theo độ biến động nhu cầu
     bs = rows(con, """SELECT b.*, p.sku, p.name, p.price, p.storage, COALESCE(p.shelf, 180) AS shelf_days
                       FROM batches b JOIN products p ON p.id=b.product_id
                       WHERE b.qty>0 AND b.q_status='ok' ORDER BY b.product_id, b.exp""")
@@ -483,7 +492,7 @@ def slob_analysis(con):
         # FSN (ngưỡng ngắn cho FMCG)
         fsn = "Fast (Nhanh)" if dio <= 14 else ("Slow (Chậm)" if dio <= 45 else "Non-moving (Đứng)")
         xyz = "X" if r["cv2"] < 0.25 else ("Y" if r["cv2"] < 0.65 else "Z")
-        abc_xyz = f"{r['abc']}{xyz}"
+        abc_xyz = f"{vabc.get(pid, r['abc'])}{xyz}"
 
         # Tồn mục tiêu = nhu cầu * cover mục tiêu (21 ngày khô / 10 ngày lạnh) + SS
         cov_days = 10 if r["storage"] in ("chilled", "frozen") else 21

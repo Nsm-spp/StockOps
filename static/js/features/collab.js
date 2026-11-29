@@ -73,7 +73,7 @@ Object.assign(window, { colTab, colChan, colSend, colFilter });
 
 async function render() {
   const tabs = `<div class="tabs">
-    <button class="${tab === "chat" ? "on" : ""}" onclick="colTab('chat')">Chat nội bộ liên phòng ban</button>
+    <button class="${tab === "chat" ? "on" : ""}" onclick="colTab('chat')">Nhắn tin phòng ban</button>
     <button class="${tab === "audit" ? "on" : ""}" onclick="colTab('audit')">Nhật ký thao tác các Role (Audit Trail)</button></div>`;
   if (tab === "chat") {
     return `<h1>Phối hợp liên phòng ban</h1>
@@ -117,4 +117,4 @@ function after() {
 }
 function leave() { if (timer) { clearInterval(timer); timer = null; } }
 
-export const page = { perm: ["collab.use"], id: "collab", name: "Phối hợp", desc: "Chat nội bộ & nhật ký", icon: "collab", render, after, leave };
+export const page = { perm: ["collab.use"], id: "collab", name: "Phối hợp", desc: "Nhắn tin & nhật ký thao tác", icon: "collab", render, after, leave };

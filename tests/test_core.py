@@ -246,41 +246,45 @@ class ZoneStatusTest(Base):
 
 
 class ReorderTest(Base):
-    def test_cong_thuc(self):
-        # gợi ý = tồn an toàn x 2 - khả dụng - PO đang chờ, không âm
-        for av, safety, pending, want in [(120, 200, 0, 280), (45, 50, 0, 55), (120, 200, 100, 180),
-                                          (120, 200, 300, 0), (500, 200, 0, 0)]:
-            self.assertEqual(core.reorder_qty(av, safety, pending), want, (av, safety, pending))
-
+    """Gợi ý đặt hàng: 1 công thức duy nhất (ROP, tài liệu Lưu kho CV2) cho Tổng quan, Kvis và trang Tồn kho."""
     def po(self, pid, qty, status="pending"):
         with self.con:
             self.con.execute("INSERT INTO pos (po_no,product_id,qty,eta,status) VALUES (?,?,?,?,?)",
                              (f"PO-T{qty}{status}", pid, qty, dbm.day(1), status))
 
+    def mine(self):
+        return {x["sku"]: x for x in core.reorder(self.con)}.get("SKU-T")
+
     def test_tru_po_dang_cho_khong_tru_po_da_nhan(self):
         pid = self.product(safety=100)
         self.batch(pid, "XA", 60, 30)
+        base = self.mine()
+        self.assertEqual((base["av"], base["pending"]), (30, 0))
+        self.assertGreater(base["qty"], 0)
         self.po(pid, 50)
         self.po(pid, 70, "received")   # đã nhận thì nằm trong tồn rồi, không được trừ lần nữa
-        r = {x["sku"]: x for x in core.reorder(self.con)}["SKU-T"]
-        self.assertEqual((r["av"], r["safety"], r["pending"], r["qty"]), (30, 100, 50, 120))
+        r = self.mine()
+        self.assertEqual(r["pending"], 50)
+        self.assertEqual(base["qty"] - r["qty"], 50)   # PO đang về được trừ đúng 50 thùng
 
-    def test_chi_liet_ke_sku_duoi_ton_an_toan(self):
+    def test_chi_liet_ke_sku_can_dat(self):
         pid = self.product(safety=100)
-        self.batch(pid, "XA", 60, 100)   # bằng tồn an toàn: không thiếu
-        self.assertNotIn("SKU-T", [x["sku"] for x in core.reorder(self.con)])
+        self.batch(pid, "XA", 60, 1000)   # dư xa trên điểm đặt hàng
+        self.assertIsNone(self.mine())
 
-    def test_dashboard_dung_goi_y_da_tru_po(self):
+    def test_mot_so_cho_ca_ba_noi(self):
         pid = self.product(safety=100)
         self.batch(pid, "XA", 60, 30)
         self.po(pid, 50)
-        with self.con:   # Tổng quan chỉ hiện 1 gợi ý đặt hàng (SKU thiếu nặng nhất): cho SKU mẫu khỏi thiếu
-            self.con.execute("UPDATE products SET safety=0 WHERE sku!='SKU-T'")
+        from wms.storage_ai import demand_and_replenishment
+        rec = {x["sku"]: x["rec_qty"] for x in demand_and_replenishment(self.con)}
+        rs = core.reorder(self.con)
+        self.assertTrue(all(rec[r["sku"]] == r["qty"] for r in rs))   # trang Tồn kho = core.reorder (Kvis dùng hàm này)
+        top = next(r for r in rs if r["qty"])   # Tổng quan hiện SKU khẩn nhất còn phải đặt
         tips = self.admin().get("/api/dashboard").get_json()["tips"]
-        mine = [t for t in tips if "SKU-T" in t["title"]]
+        mine = [t for t in tips if top["sku"] in t["title"] and "Nên nhập" in t["title"]]
         self.assertEqual(len(mine), 1)
-        self.assertIn("120", mine[0]["detail"])
-        self.assertNotIn("170", mine[0]["detail"])   # 170 = công thức cũ, quên trừ PO
+        self.assertIn(f"Gợi ý đặt {top['qty']} thùng", mine[0]["detail"])
 
 
 class CreatePoTest(Base):

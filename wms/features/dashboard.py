@@ -17,18 +17,17 @@ def _role_tips(con, role, al):
         if urg:
             tips.append({"title": f"[Nhập kho] {urg} PO Cờ Đỏ (hàng lạnh/HSD ngắn)", "detail": "Ưu tiên rà soát ASN, xếp cửa N1/N2 sát kho lạnh và đo nhiệt độ thùng xe trước khi dỡ."})
         if no_asn:
-            tips.append({"title": f"[Nhập kho] {no_asn} PO thiếu ASN / HSD dự kiến", "detail": "Vào Nhập hàng → CV1 để bổ sung chứng từ NCC trước khi chốt Time-slot."})
+            tips.append({"title": f"[Nhập kho] {no_asn} PO thiếu ASN / HSD dự kiến", "detail": "Vào Nhập hàng → tab «1. Rà soát chứng từ» để bổ sung chứng từ NCC trước khi chốt Time-slot."})
     if role in ("storage", "admin"):
         if any(a["kind"] == "temp" for a in al):
             tips.append({"title": "[Lưu kho] Kiểm tra sự cố nhiệt độ kho lạnh", "detail": "Khu mát/đông đang vượt ngưỡng; cân nhắc chuyển lô bị ảnh hưởng sang trạng thái Chờ kiểm (Hold)."})
         if any(a["kind"] == "expiry" and a["level"] == "high" for a in al):
-            tips.append({"title": "[Lưu kho] Có lô đã hết hạn cần xử lý", "detail": "Vào Tồn kho → CV5 (SLOB) hoặc Kiểm kê để lập biên bản hủy lô."})
-        # SKU thiếu nặng nhất (khả dụng / tồn an toàn nhỏ nhất) trước; số gợi ý đã trừ PO đang chờ nhận (core.reorder)
-        for r in sorted(reorder(con), key=lambda r: r["av"] / max(1, r["safety"])):
+            tips.append({"title": "[Lưu kho] Có lô đã hết hạn cần xử lý", "detail": "Vào Tồn kho → tab «Hàng chậm bán & sắp hết hạn» hoặc «Kiểm kê» để lập biên bản hủy lô."})
+        for r in reorder(con):   # khẩn nhất trước; cùng công thức ROP với trang Tồn kho và Kvis (core.reorder)
             if r["qty"]:
                 wait = f", PO đang chờ {r['pending']}" if r["pending"] else ""
                 tips.append({"title": f"[Lưu kho] Nên nhập thêm {r['sku']}",
-                             "detail": f"Khả dụng {r['av']}, tồn an toàn {r['safety']}{wait}. Gợi ý đặt {r['qty']} thùng; xem ROP ở Tồn kho → CV2."})
+                             "detail": f"{r['alert']}: khả dụng {r['av']}, điểm đặt hàng (ROP) {r['rop']}{wait}. Gợi ý đặt {r['qty']} thùng, chờ Quản lý duyệt."})
                 break
     if role in ("picking", "admin"):
         ret = con.execute("SELECT COUNT(*) FROM sos WHERE audit_status='returned'").fetchone()[0]
@@ -41,7 +40,7 @@ def _role_tips(con, role, al):
         pend_aud = con.execute("SELECT COUNT(*) FROM sos WHERE status='picked' AND audit_status='pending'").fetchone()[0]
         app_wait = con.execute("SELECT COUNT(*) FROM sos WHERE status='picked' AND audit_status='approved' AND trip_id IS NULL").fetchone()[0]
         if pend_aud:
-            tips.append({"title": f"[Xuất kho] {pend_aud} đơn chờ đối chiếu 3 chiều", "detail": "Vào Xuất kho → Mục 1 kiểm tra đủ 100% SL, chuẩn % HSD kênh và phát hành bộ chứng từ QR."})
+            tips.append({"title": f"[Xuất kho] {pend_aud} đơn chờ đối chiếu 3 chiều", "detail": "Vào Xuất kho → tab «1. Đối chiếu đơn & chứng từ» kiểm tra đủ 100% SL, chuẩn % HSD kênh và phát hành bộ chứng từ QR."})
         if app_wait >= 2:
             tips.append({"title": f"[Xuất kho] {app_wait} đơn sẵn sàng ghép chuyến", "detail": "Chạy Ghép chuyến tự động để tăng Fill Rate và cắt giảm chi phí vận tải."})
     return tips[:6]

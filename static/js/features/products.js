@@ -20,7 +20,7 @@ async function render() {
     <div class="tools"><input placeholder="Tìm mã, mã vạch, tên" oninput="skuFind()" id="q">
       <select id="st" onchange="skuFind()"><option value="">Mọi loại kho</option>${Object.entries(STORE).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
       ${can("sku.edit") ? `<button class="btn" onclick="skuAdd()">Thêm SKU</button>` : ""}</div></div>
-    <div class="card">${table(["SKU", "Tên", "Nhóm", "Loại kho", "Quy cách*", "Hạn dùng*", "ABC", "Giá vốn*", "Tồn an toàn*", "Tồn*", ""], body)}</div>`;
+    <div class="card">${table(["SKU", "Tên", "Nhóm", "Loại kho", "Quy cách*", "Hạn dùng*", "ABC giá trị", "Giá vốn*", "Tồn an toàn*", "Tồn*", ""], body)}</div>`;
 }
 
 // Lọc ngay trên trình duyệt: ẩn dòng không khớp từ khóa / loại kho

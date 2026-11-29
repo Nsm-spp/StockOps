@@ -14,7 +14,7 @@ Phần lớn tài liệu này là **kế hoạch**. Bảng dưới là những g
 | Kvis | Tự gọi 8 tool đọc số liệu theo quyền người hỏi (`wms/ai/agent.py`, `tools.py`), lui về ảnh chụp số liệu khi model không gọi được tool (ADR-022) | RAG, đề xuất hành động (nhánh A) |
 | Dữ liệu ngoài | `temp_sim` (:5101); cổng `POST /api/ingest/sensor` bản tối thiểu: chỉ ghi nhiệt độ, độ ẩm hiện tại vào `zones`; dự báo sắp vượt ngưỡng (ADR-021); quét ảnh nhận diện SKU qua `VISION_MODEL` | Bảng lịch sử `sensor_readings`, `store_sim`, `ml/` (nhánh B) |
 | Database | SQLite WAL, migration 001–012, `lock()` chống ghi đè; dữ liệu mẫu ở `data/*.csv` (ADR-016) | Bảng time-series |
-| Test | 211 test, gồm luật lõi (`tests/test_core.py`), agent với LLM giả, số migration liền mạch (`tests/test_migrate.py`), quy trình vận hành (`tests/test_workflows.py`); bộ chấm 20 câu bằng LLM thật (`scripts/eval_agent.py`) | Bộ chấm RAG |
+| Test | 212 test, gồm luật lõi (`tests/test_core.py`), agent với LLM giả, số migration liền mạch (`tests/test_migrate.py`), quy trình vận hành (`tests/test_workflows.py`); bộ chấm 20 câu bằng LLM thật (`scripts/eval_agent.py`) | Bộ chấm RAG |
 
 Thứ tự đã chốt: **nhánh A** (Kvis agent, Phase 5–7, spec `docs/superpowers/specs/2026-11-26-kvis-agent-design.md`) làm trước, **nhánh B** (dữ liệu mô phỏng → ML, Phase 1–4) làm sau. Phần 0 và A1 của spec đã xong code; bước tiếp theo là A2 (RAG) và A3 (đề xuất).
 

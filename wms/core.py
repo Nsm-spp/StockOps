@@ -106,6 +106,21 @@ def pick_zone(con, storage, qty, code=None):
     raise ValueError("; ".join(why))
 
 
+def place_at(con, storage, qty, code, b):
+    """Ô người nhận chọn (vd ô Slotting gợi ý): khu phải đúng loại kho, đủ sức chứa, ô có thật và đang trống."""
+    z = next((z for z in zone_status(con) if z["code"] == code), None)
+    if not z or z["storage"] != storage:
+        raise ValueError(f"Khu {code} không có hoặc không chứa được loại hàng này")
+    if z["used"] + qty > z["cap"]:
+        raise ValueError(f"{z['name']} không đủ sức chứa cho {qty} thùng")
+    if not 1 <= b <= z["bins"]:
+        raise ValueError(f"Ô {b} không có trong {z['name']} (1..{z['bins']})")
+    busy = con.execute("SELECT batch_no FROM batches WHERE zone=? AND bin=? AND qty>0", (code, b)).fetchone()
+    if busy:
+        raise ValueError(f"Ô {code}-{b:02d} đang chứa lô {busy['batch_no']}, hãy chọn ô khác")
+    return z, b
+
+
 def po_flag(storage, shelf):
     """Cờ ưu tiên của PO: hàng mát/đông hoặc hạn dùng ngắn (<= 45 ngày) là Cờ Đỏ ('urgent')."""
     return "urgent" if storage in ("chilled", "frozen") or (shelf or 180) <= 45 else "standard"
@@ -141,17 +156,19 @@ def add_rejection(con, po, kind, rej, ok, why, temp, plate="", driver=""):
 
 def open_po(con, po_id):
     """PO còn chờ nhận kèm thông tin sản phẩm; PO không có hoặc đã nhận/từ chối thì ValueError."""
-    po = con.execute("""SELECT o.*, p.sku, p.name AS pname, p.unit, p.supplier, p.storage, p.shelf
+    po = con.execute("""SELECT o.*, p.sku, p.name AS pname, p.unit, p.supplier, p.storage, p.shelf, p.qc
                         FROM pos o JOIN products p ON p.id=o.product_id WHERE o.id=?""", (po_id,)).fetchone()
     if not po or po["status"] != "pending":
         raise ValueError("PO không tồn tại hoặc đã nhận/đã từ chối")
     return po
 
 
-def do_receive(con, po_id, no, exp, ok, dmg, zone=None, temp=None, to_qc=False, why=""):
+def do_receive(con, po_id, no, exp, ok, dmg, zone=None, temp=None, why="", b=None):
     """Nhận hàng cho 1 PO: tạo lô mới ở khu đúng nhiệt độ, kiểm sức chứa, cộng tồn và ghi sổ IN.
     ok: số thùng đạt (nhập kho), dmg: số thùng hỏng (ghi lên PO, không nhập kho, tự lập biên bản trả 1 phần).
-    temp: nhiệt độ đo ở thùng xe (None = không đo); to_qc: PO cần QC thì lô vào trạng thái cách ly.
+    zone + b: ô người nhận chọn (gợi ý Slotting); chỉ có zone hoặc bỏ trống thì tự chọn ô trống đầu tiên.
+    temp: nhiệt độ đo ở thùng xe (None = không đo). PO cần QC hoặc SKU có qc=1 trong danh mục thì lô BẮT BUỘC
+    vào trạng thái cách ly (quy định Nhập hàng số 4), Lưu kho đổi về 'ok' sau khi QC đạt.
     Trả {"rej_no": ...} khi có biên bản trả hàng hỏng."""
     if ok <= 0 or dmg < 0 or not no:
         raise ValueError("Cần số lô và số lượng đạt > 0 (từ chối cả chuyến thì dùng nút Từ chối tại Dock)")
@@ -160,8 +177,8 @@ def do_receive(con, po_id, no, exp, ok, dmg, zone=None, temp=None, to_qc=False, 
         raise ValueError("Hạn dùng phải sau hôm nay (không nhận hàng hết hạn, hãy lập biên bản Từ chối tại Dock)")
     po = open_po(con, po_id)
     check_temp(po["storage"], temp)
-    z, b = pick_zone(con, po["storage"], ok, zone)
-    q = "quarantine" if po["need_qc"] and to_qc else "ok"
+    z, b = place_at(con, po["storage"], ok, zone, b) if zone and b else pick_zone(con, po["storage"], ok, zone)
+    q = "quarantine" if po["need_qc"] or po["qc"] else "ok"
     bid = con.execute("INSERT INTO batches (product_id,batch_no,exp,qty,zone,bin,q_status,received_at) VALUES (?,?,?,?,?,?,?,?)",
                       (po["product_id"], no, exp, ok, z["code"], b, q, now_iso())).lastrowid
     con.execute("UPDATE pos SET status='received', plan_status='received', recv=?, dmg=? WHERE id=?", (ok, dmg, po_id))
@@ -293,23 +310,15 @@ def stock_status(av, safety):
     return "low" if av < safety else "ok"
 
 
-def reorder_qty(av, safety, pending=0):
-    """Số thùng nên đặt: đưa tồn về gấp đôi tồn an toàn, trừ phần PO đang chờ nhận. Không âm."""
-    return max(0, safety * 2 - av - pending)
-
-
 def reorder(con):
-    """SKU dưới tồn an toàn kèm PO đang chờ nhận và số nên đặt (qty = 0: PO đang chờ đã đủ bù).
-    Dùng chung cho gợi ý trên Dashboard và câu hỏi "nên nhập gì?" của Kvis."""
-    wait = {r["product_id"]: r["q"] for r in rows(
-        con, "SELECT product_id, SUM(qty) AS q FROM pos WHERE status='pending' GROUP BY product_id")}
-    out = []
-    for p in stock_by_sku(con):
-        if p["av"] < p["safety"]:
-            n = wait.get(p["id"], 0)
-            out.append({"sku": p["sku"], "name": p["name"], "av": p["av"], "safety": p["safety"],
-                        "pending": n, "qty": reorder_qty(p["av"], p["safety"], n)})
-    return out
+    """SKU cần đặt thêm, theo 1 công thức duy nhất (tài liệu Lưu kho CV2, tính ở storage_ai.demand_and_replenishment):
+    Inventory Position = khả dụng + PO đang chờ nhận; ROP = nhu cầu/ngày x lead time + SS;
+    lượng đặt = Target - Inventory Position, làm tròn 10, chặn bởi sức chứa khu và hạn dùng (qty = 0: PO đang chờ đã đủ bù).
+    Chỉ liệt kê SKU chạm ROP trở xuống, khẩn nhất trước. Dùng chung cho Tổng quan, Kvis và trang Tồn kho."""
+    from .storage_ai import demand_and_replenishment   # import trong hàm vì storage_ai import core
+    return [{"sku": r["sku"], "name": r["name"], "av": r["av"], "safety": r["safety"], "pending": r["incoming"],
+             "rop": r["rop"], "qty": r["rec_qty"], "alert": r["alert_lbl"]}
+            for r in demand_and_replenishment(con) if r["alert"] != "ok"]
 
 
 # Dự báo sớm nhiệt độ: tốc độ thay đổi (°C/phút) cảm biến gửi lần gần nhất, theo khu: {khu: (tốc độ, lúc nhận)}.
@@ -429,7 +438,7 @@ def create_po(con, pid, qty, eta, asn=None):
     asn (tùy chọn): {asn_no, asn_uom, asn_exp, asn_batch, need_qc} nhà cung cấp báo trước."""
     if qty <= 0:
         raise ValueError("Số lượng phải lớn hơn 0")
-    p = con.execute("SELECT sku, unit, storage, shelf FROM products WHERE id=?", (pid,)).fetchone()
+    p = con.execute("SELECT sku, unit, storage, shelf, qc FROM products WHERE id=?", (pid,)).fetchone()
     if not p:
         raise ValueError("Sản phẩm không tồn tại")
     eta = as_day(eta, "Ngày dự kiến đến")
@@ -440,7 +449,7 @@ def create_po(con, pid, qty, eta, asn=None):
     con.execute("""INSERT INTO pos (po_no,product_id,qty,eta,asn_no,asn_uom,asn_exp,asn_batch,priority,need_qc)
                    VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (no, pid, qty, eta, a.get("asn_no") or None, a.get("asn_uom") or p["unit"], exp,
-                 a.get("asn_batch") or None, prio, 1 if a.get("need_qc") else 0))
+                 a.get("asn_batch") or None, prio, 1 if a.get("need_qc") or p["qc"] else 0))   # SKU qc=1 luôn cần QC
     audit(con, "inbound", "Tạo đơn mua (PO)", no, f"Đặt {qty} thùng {p['sku']} ({'Cờ Đỏ' if prio == 'urgent' else 'Cờ Xanh'})")
     return no
 
