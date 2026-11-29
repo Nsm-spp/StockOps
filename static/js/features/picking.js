@@ -1,5 +1,5 @@
 // Feature: Soạn hàng - đơn bán và FEFO.
-import { api, can, table, form, confirmBox, soTag, pickList, dmy, num, esc } from "../core.js";
+import { api, can, table, form, confirmBox, soTag, pickList, dmy, num, esc, today } from "../core.js";
 
 // Các nút thao tác theo trạng thái đơn: Mới -> Soạn FEFO / Hủy; Đã soạn -> Soạn lại / Hủy
 const acts = (o) => [
@@ -24,7 +24,7 @@ async function soAdd() {
   const products = await api("/products");
   form("Tạo đơn bán hàng (SO)", [
     { k: "customer", label: "Khách hàng" }, { k: "product_id", label: "Sản phẩm", opts: products.map((p) => [p.id, p.sku + " " + p.name]) },
-    { k: "qty", label: "Số lượng (thùng)", type: "number", val: 10 }, { k: "due", label: "Hạn giao", type: "date", opt: 1 },
+    { k: "qty", label: "Số lượng (thùng)", type: "number", val: 10 }, { k: "due", label: "Hạn giao", type: "date", val: today(), opt: 1 },
   ], (v) => api("/orders", "POST", v));
 }
 // Hỏi xác nhận rồi hủy đơn; đơn đã soạn thì hàng đang giữ được trả về lô (xem core.do_cancel)

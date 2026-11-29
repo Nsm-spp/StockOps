@@ -16,6 +16,8 @@ export const vnd = (n) => (n >= 1e9 ? num((n / 1e9).toFixed(2)) + " tỷ" : n >=
 export const dmy = (s) => s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4);
 // dmyt: đổi "YYYY-MM-DDTHH:MM:SS" sang "DD/MM/YYYY HH:MM"
 export const dmyt = (s) => dmy(s) + " " + s.slice(11, 16);
+// today: trả ngày hiện tại theo định dạng "YYYY-MM-DD" (dùng làm giá trị mặc định cho ô ngày)
+export const today = () => new Date().toLocaleDateString("sv-SE");
 // esc: chống chèn mã độc khi hiển thị chữ do người dùng nhập
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 

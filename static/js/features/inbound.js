@@ -1,5 +1,5 @@
 // Feature: Nhập hàng - PO và nhận hàng theo lô (tích hợp quét nhãn/phiếu nhập bằng CV).
-import { api, can, table, form, toast, dmy, num, esc } from "../core.js";
+import { api, can, table, form, toast, dmy, num, esc, today } from "../core.js";
 import { openScanModal } from "./vision.js";
 
 let pos = []; // giữ danh sách PO để nút "Nhận hàng" lấy lại thông tin
@@ -50,7 +50,7 @@ async function poAdd(prePid, preQty) {
   form("Tạo đơn mua hàng (PO)", [
     { k: "product_id", label: "Sản phẩm", opts },
     { k: "qty", label: "Số lượng đặt (thùng)", type: "number", val: preQty || 100 },
-    { k: "eta", label: "Ngày dự kiến đến", type: "date", opt: 1 },
+    { k: "eta", label: "Ngày dự kiến đến", type: "date", val: today(), opt: 1 },
   ], (v) => api("/pos", "POST", v));
 }
 
@@ -59,7 +59,7 @@ function poRecv(id, pre = {}) {
   const o = pos.find((x) => x.id === id);
   form("Nhận hàng " + o.po_no + " (" + o.sku + ")", [
     { k: "batch_no", label: "Số lô (Batch)", val: pre.batch_no || ("L" + Date.now().toString().slice(-5)) },
-    { k: "exp", label: "Hạn sử dụng", type: "date", val: pre.exp || "" },
+    { k: "exp", label: "Hạn sử dụng", type: "date", val: pre.exp || today() },
     { k: "qty", label: "Số lượng đạt (thùng)", type: "number", val: pre.qty || o.qty },
     { k: "dmg", label: "Số lượng hỏng (không nhập kho)", type: "number", val: 0 },
   ], (v) => api(`/pos/${id}/receive`, "POST", v), "Nhận vào kho");

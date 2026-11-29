@@ -1,7 +1,7 @@
 """Ứng dụng Flask độc lập cho bộ mô phỏng cảm biến nhiệt độ AIoT (cổng 5101).
 
 Chạy độc lập:
-    python -m sims.temp_sim.app
+    
 
 Không import từ wms/ và không mở wms.db. Chỉ giao tiếp với StockOps qua HTTP API
 (/api/ingest/sensor) khi được bật.
