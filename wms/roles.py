@@ -14,7 +14,7 @@ ALL = set(ROLES)
 
 # quyền -> (mô tả, các role được dùng, các API thuộc quyền này)
 PERMS = {
-    "dash.view": ("Xem Tổng quan: chỉ số, cảnh báo", ALL, {"GET /api/dashboard"}),
+    "dash.view": ("Xem Tổng quan: chỉ số, cảnh báo, nhiệt độ sống", ALL, {"GET /api/dashboard", "GET /api/climate"}),
     "alert.view": ("Nhận cảnh báo nổi, xem cảnh báo ở thanh bên", {"admin", "storage"}, {"GET /api/alerts"}),
     "chat.use": ("Hỏi trợ lý Kvis", ALL, {"GET /api/chat/status", "POST /api/chat"}),
     "sku.view": ("Xem danh mục SKU", ALL, {"GET /api/products"}),

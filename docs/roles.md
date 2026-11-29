@@ -20,7 +20,7 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 
 | Chức năng | Quản trị | Nhập kho | Lưu kho | Soạn hàng | Xuất kho |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Xem Tổng quan: chỉ số, cảnh báo | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Xem Tổng quan: chỉ số, cảnh báo, nhiệt độ sống | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Nhận cảnh báo nổi, xem cảnh báo ở thanh bên | ✓ |  | ✓ |  |  |
 | Hỏi trợ lý Kvis | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Xem danh mục SKU | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -39,6 +39,7 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Chọn xe và xuất kho | ✓ |  |  |  | ✓ |
 | Xác nhận đã giao | ✓ |  |  |  | ✓ |
 | Xem trang Phân tích | ✓ |  |  |  |  |
+| Quét ảnh nhận diện SKU (CV) | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Có trong sơ đồ nhưng phần mềm chưa làm
 

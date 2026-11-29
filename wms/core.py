@@ -194,6 +194,11 @@ def reorder(con):
 TREND = {}
 SOON = 15    # dự kiến ra khỏi ngưỡng trong <= 15 phút thì báo "sắp vượt"
 FRESH = 60   # quá 60 giây không nhận số mới (simulator, cảm biến đã tắt) thì bỏ dự báo
+# Mất tín hiệu (ADR-024): khu đã có số đo trong lần chạy này mà quá LOST giây không nhận được gì
+# thì đưa nhiệt độ về giữa ngưỡng (settle). Khu chưa từng có cảm biến giữ nguyên số trong database.
+SEEN = {}    # khu -> lúc nhận số đo gần nhất (time.monotonic)
+GONE = set() # khu đã mất tín hiệu và đang dùng giá trị ổn định, tới khi có số đo lại
+LOST = 10    # giây
 
 
 def set_climate(con, reads):
@@ -222,10 +227,54 @@ def set_climate(con, reads):
     now = time.monotonic()
     for z, (t, h, rate) in last.items():
         con.execute("UPDATE zones SET temp=?, hum=? WHERE code=?", (t, h, z))
+        SEEN[z] = now
+        GONE.discard(z)
         if rate is None:
             TREND.pop(z, None)   # lần này cảm biến không gửi tốc độ -> không còn dự báo
         else:
             TREND[z] = (rate, now)
+
+
+def stale():
+    """Các khu đã có cảm biến mà quá LOST giây không nhận được số đo."""
+    now = time.monotonic()
+    return [z for z, at in list(SEEN.items()) if now - at > LOST]
+
+
+def settle(con):
+    """Khu mất tín hiệu -> nhiệt độ về giữa ngưỡng (tmin + tmax) / 2, bỏ dự báo, ghi nhận vào GONE.
+    Gọi trong transaction đã lock(con). Độ ẩm giữ số cuối vì không có ngưỡng độ ẩm."""
+    for z in stale():
+        con.execute("UPDATE zones SET temp=ROUND((tmin + tmax) / 2.0, 1) WHERE code=?", (z,))
+        SEEN.pop(z, None)
+        TREND.pop(z, None)
+        GONE.add(z)
+
+
+def settle_now():
+    """Gọi ở đầu các API giao diện hỏi định kỳ (/api/climate, /api/alerts, /api/dashboard), ngoài mọi
+    transaction khác. Không gọi trong zone_status(): hàm đó chạy cả trong transaction ghi, mở thêm 1 khóa sẽ kẹt."""
+    if not stale():
+        return
+    con = db()
+    try:
+        with con:
+            lock(con)
+            settle(con)
+    finally:
+        con.close()
+
+
+def climate(con):
+    """Nhiệt độ sống từng khu cho ô nhiệt độ ở thanh bên (hỏi mỗi giây).
+    state: live = đang nhận số đo, lost = mất tín hiệu (đang dùng giá trị ổn định), none = chưa có cảm biến."""
+    out = []
+    for z in rows(con, "SELECT code, name, temp, hum, tmin, tmax FROM zones ORDER BY rowid"):
+        st = "live" if z["code"] in SEEN else "lost" if z["code"] in GONE else "none"
+        tr = TREND.get(z["code"])
+        z["rate"] = tr[0] if st == "live" and tr and time.monotonic() - tr[1] <= FRESH else None
+        out.append({**z, "state": st})
+    return out
 
 
 def soon(z):
@@ -233,7 +282,7 @@ def soon(z):
     Phút tính theo đồng hồ của cảm biến (simulator chạy x60 thì 1 phút ở đây = 1 giây ngoài đời).
     Dùng ngưỡng tmin/tmax của StockOps, không dùng ETA cảm biến tự tính, để ngưỡng chỉ nằm 1 chỗ."""
     tr = TREND.get(z["code"])
-    if not tr or time.monotonic() - tr[1] > FRESH or abs(tr[0]) < 0.02:   # < 0.02°C/phút coi như đứng yên
+    if z["code"] not in SEEN or not tr or time.monotonic() - tr[1] > FRESH or abs(tr[0]) < 0.02:   # < 0.02°C/phút coi như đứng yên
         return None
     rate = tr[0]
     edge = z["tmax"] if rate > 0 else z["tmin"]
@@ -246,7 +295,8 @@ def get_alerts(con):
     key: mã cố định của từng sự cố (vd temp:CHL), giữ nguyên khi con số trong msg đổi,
     để giao diện biết cảnh báo nào đã nổi lên rồi (xem static/js/alerts.js)."""
     out = []
-    for z in zone_status(con):
+    zs = zone_status(con)
+    for z in zs:
         if not z["tmin"] <= z["temp"] <= z["tmax"]:
             out.append({"key": f"temp:{z['code']}", "kind": "temp", "level": "high",
                         "msg": f"{z['name']} đang {z['temp']}°C, ngoài ngưỡng {z['tmin']:g}..{z['tmax']:g}°C"})
@@ -258,6 +308,10 @@ def get_alerts(con):
                                f"dự kiến {'vượt' if up else 'xuống dưới'} {edge:g}°C sau ~{max(1, round(eta))} phút"})
         if z["pct"] >= 85:
             out.append({"key": f"cap:{z['code']}", "kind": "cap", "level": "med", "msg": f"{z['name']} đã lấp đầy {z['pct']:.0f}%"})
+    if GONE:
+        names = ", ".join(sorted(z["name"] for z in zs if z["code"] in GONE))
+        out.append({"key": "signal:SENSOR", "kind": "signal", "level": "med",
+                    "msg": f"Mất tín hiệu cảm biến ({names}) hơn {LOST} giây: đang dùng nhiệt độ ổn định giữa ngưỡng"})
     for b in rows(con, """SELECT b.*, p.sku FROM batches b JOIN products p ON p.id=b.product_id
                           WHERE b.qty>0 AND b.exp<=? ORDER BY b.exp""", (day(NEAR),)):
         left = (date.fromisoformat(b["exp"]) - today()).days
