@@ -6,7 +6,7 @@ import unittest
 
 from wms import create_app
 from wms import db as dbm
-from wms.roles import ANY, PERMS, PUBLIC, ROLES, can
+from wms.roles import ANY, KEYED, PERMS, PUBLIC, ROLES, can
 
 
 class TestRoles(unittest.TestCase):
@@ -27,7 +27,7 @@ class TestRoles(unittest.TestCase):
                 for m in r.methods - {"HEAD", "OPTIONS"}}
         declared = [a for _, _, s in PERMS.values() for a in s]
         self.assertEqual(len(declared), len(set(declared)), "1 API nằm ở 2 quyền")
-        self.assertEqual(apis, set(declared) | PUBLIC | ANY)
+        self.assertEqual(apis, set(declared) | PUBLIC | ANY | KEYED)
 
     def test_role_trong_quyen_hop_le(self):
         for p, (_, who, _) in PERMS.items():

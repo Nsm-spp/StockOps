@@ -2,6 +2,7 @@
 
 Nguồn gốc: `wms/roles.py`. Sửa quyền ở đó rồi chạy `python -m wms.roles` để lấy lại bảng dưới.
 Việc chặn nằm ở `guard()` trong `wms/features/auth.py`: chưa đăng nhập trả 401, sai quyền trả 403.
+API cho máy gửi dữ liệu (`KEYED`, vd `POST /api/ingest/sensor`) không dùng tài khoản: kiểm header `X-Ingest-Key` bằng `INGEST_KEY` trong `.env`; chưa đặt khóa thì API bị tắt (503).
 
 ## Tài khoản mẫu
 

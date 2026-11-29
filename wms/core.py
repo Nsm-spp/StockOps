@@ -188,6 +188,29 @@ def reorder(con):
     return out
 
 
+def set_climate(con, reads):
+    """Ghi nhiệt độ, độ ẩm mới nhất của từng khu do cảm biến gửi về (cổng ingest, simulator temp_sim).
+    reads: [{zone, temp, hum, ...}], nhiều bản ghi cùng 1 khu thì lấy bản ghi đứng sau cùng.
+    1 bản ghi sai -> ValueError và không ghi gì (gọi trong core.run). Cảnh báo nhiệt độ tự bật/tắt
+    theo số mới vì get_alerts() so zones.temp với tmin..tmax."""
+    codes = {r["code"] for r in rows(con, "SELECT code FROM zones")}
+    last = {}
+    for i, r in enumerate(reads, 1):
+        if not isinstance(r, dict):
+            raise ValueError(f"Bản ghi {i} không đúng dạng {{zone, temp, hum}}")
+        z = str(r.get("zone") or "").strip().upper()
+        if z not in codes:
+            raise ValueError(f"Bản ghi {i}: không có khu '{z}'")
+        t, h = r.get("temp"), r.get("hum")
+        if not all(type(v) in (int, float) for v in (t, h)):   # bỏ chữ, True/False, null
+            raise ValueError(f"Bản ghi {i}: thiếu temp/hum hoặc không phải số")
+        if not (-60 <= t <= 80 and 0 <= h <= 100):   # NaN cũng rơi vào đây
+            raise ValueError(f"Bản ghi {i}: temp {t} / hum {h} nằm ngoài khoảng cảm biến đo được")
+        last[z] = (round(t, 1), round(h, 1))
+    for z, (t, h) in last.items():
+        con.execute("UPDATE zones SET temp=?, hum=? WHERE code=?", (t, h, z))
+
+
 def get_alerts(con):
     """Quét dữ liệu thật để sinh cảnh báo (không lưu sẵn, luôn khớp hiện trạng).
     key: mã cố định của từng sự cố (vd temp:CHL), giữ nguyên khi con số trong msg đổi,

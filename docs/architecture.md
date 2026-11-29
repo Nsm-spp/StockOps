@@ -12,7 +12,7 @@ Phần lớn tài liệu này là **kế hoạch**. Bảng dưới là những g
 | Quyền | Đăng nhập, 5 role, 19 quyền trong `wms/roles.py`; `guard()` chặn mặc định | — |
 | Giao diện | 8 trang JS thuần trong `static/`, menu dọc bên trái, cảnh báo nổi (admin, lưu kho), kho 3D chữ U | `web/` (Next.js, tùy chọn) |
 | Kvis | Trả lời từ ảnh chụp số liệu (`prompts.snapshot`) | Tool đọc, RAG, đề xuất hành động (nhánh A) |
-| Dữ liệu ngoài | — | Cổng ingest, `sims/`, `ml/` (nhánh B) |
+| Dữ liệu ngoài | `temp_sim` (:5101); cổng `POST /api/ingest/sensor` bản tối thiểu: chỉ ghi nhiệt độ, độ ẩm hiện tại vào `zones` | Bảng lịch sử `sensor_readings`, `store_sim`, `ml/` (nhánh B) |
 | Database | SQLite WAL, migration 001–009, `lock()` chống ghi đè; dữ liệu mẫu ở `data/*.csv` (ADR-016) | `010_ai.sql`, bảng time-series |
 | Test | 106 test, gồm luật lõi (`tests/test_core.py`) | Bộ chấm điểm agent, RAG |
 
@@ -399,6 +399,12 @@ StockOps/
 - **Tradeoff:** lùi code không lùi migration (phải khôi phục từ bản sao lưu); clone lấy code từ thư mục dev nên xóa thư mục dev thì `capnhat` hết chạy (đổi `origin` sang GitHub là xong).
 - **Revisit when:** có người thứ 2 cùng cập nhật bản chạy thật, hoặc chuyển sang VPS (khi đó cân nhắc Docker, xem "Thêm Sau").
 
+### ADR-020: Cổng ingest kiểm khóa trong `guard()`, chưa đặt khóa thì tắt; bản đầu chỉ ghi vào `zones`
+- **Choice:** `roles.KEYED` liệt kê API cho máy gửi dữ liệu; `guard()` so header `X-Ingest-Key` với `INGEST_KEY` (`hmac.compare_digest`), không dùng phiên đăng nhập. `INGEST_KEY` trống thì trả 503. `POST /api/ingest/sensor` gọi `core.set_climate()` trong `core.run()`: lấy bản ghi cuối của mỗi khu, ghi `zones.temp/hum`; 1 bản ghi sai thì cả lô bị từ chối; dữ liệu `backfill` bị từ chối.
+- **Why:** bản chạy thật mở ra Internet (ADR-018) và `.env` mặc định của simulator trỏ vào `localhost:5000`; "khóa trống thì cho qua" sẽ để bất kỳ ai ghi nhiệt độ giả. Kiểm ở `guard()` giữ đúng quy tắc "mọi chốt chặn nằm một chỗ", và `store_sim` gọi `/api/orders` bằng khóa sau này dùng lại được (ADR-014). Chỉ ghi `zones` nên không cần migration, tránh tranh số `010` với nhánh `kvis-a1` chưa gộp; luồng cảnh báo có sẵn (`get_alerts`, `/api/alerts`, thông báo nổi) chạy ngay.
+- **Tradeoff:** chưa có lịch sử để vẽ biểu đồ hay train ML; giờ trong `ts` của simulator (chạy x60) chưa dùng tới; 1 khóa chung cho mọi nguồn.
+- **Revisit when:** gộp xong `kvis-a1` (thêm migration `011` cho `sensor_readings`, nhận cả backfill), hoặc có ≥ 2 nguồn cần khóa riêng.
+
 ## Lộ trình triển khai (các bước)
 
 Mỗi phase có **tiêu chí xong** — chưa đạt thì không sang phase sau.
@@ -476,6 +482,7 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | 2026-11-28 | Truy cập từ xa qua Cloudflare Tunnel | ADR-018; `auth.client_ip()`, `auth.Session` (cookie Secure qua tunnel), Origin nhận `APP_URL`; README hướng dẫn tunnel + Cloudflare Access; `tests/test_tunnel.py` |
 | 2026-11-28 | Tách bản chạy thật khỏi thư mục dev | ADR-019; `E:\StockOps-live`, `capnhat.ps1`/`.bat`, `server.py --log`, task chạy bằng tài khoản người dùng; dev chạy cổng 5001; Cloudflare Browser Cache TTL = Respect Existing Headers |
 | 2026-11-29 | Menu dọc bên trái, cảnh báo nổi cho admin và lưu kho | Spec `docs/superpowers/specs/2026-11-29-menu-trai-canh-bao-noi-design.md`; thanh bên chia nhóm (`GROUPS` trong `app.js`); `core.get_alerts()` thêm `key`; `GET /api/alerts` quyền `alert.view`; `static/js/alerts.js` hỏi mỗi 5 giây, cảnh báo mức cao nổi 8 giây rồi vào thanh bên, hết lỗi thì tự mất; `tests/test_alerts.py` |
+| 2026-11-29 | Cổng ingest bản tối thiểu, nối `temp_sim` | ADR-020; `roles.KEYED`, `guard()` kiểm `X-Ingest-Key`; `core.set_climate()`; `features/ingest.py`; `tests/test_ingest.py` |
 
 ---
 To update, run `/planfirst` again.
