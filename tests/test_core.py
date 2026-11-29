@@ -636,10 +636,11 @@ class KvisScopeTest(Base):
 
     def test_moi_role_thay_dung_phan_dashboard(self):
         from wms.ai.prompts import snapshot
-        for role in ("admin", "inbound", "storage", "picking", "shipping"):
-            s = snapshot(self.con, role)
-            self.assertIn("TỒN KHẢ DỤNG THEO SKU", s, role)
-            self.assertIn("CẢNH BÁO", s, role)
+        # tồn kho theo quyền trang Tồn kho (inv.view); cảnh báo theo quyền xem cảnh báo (alert.view)
+        for role in ("admin", "inbound", "storage", "picking"):
+            self.assertIn("TỒN KHẢ DỤNG THEO SKU", snapshot(self.con, role), role)
+        self.assertIn("CẢNH BÁO", snapshot(self.con, "storage"))
+        self.assertNotIn("TỒN KHẢ DỤNG THEO SKU", snapshot(self.con, "shipping"))
 
     def test_role_khong_co_quyen_khong_thay_so_lieu(self):
         from wms.ai import prompts

@@ -128,8 +128,8 @@ class TestAuth(unittest.TestCase):
         self.assertEqual(a.post("/api/password", json={"old": "sai", "new": new}).status_code, 400)
         self.assertEqual(a.post("/api/password", json={"old": PW, "new": "ngan"}).status_code, 400)
         self.assertEqual(a.post("/api/password", json={"old": PW, "new": new}).status_code, 200)
-        self.assertEqual(a.get("/api/dashboard").status_code, 200)   # phiên vừa đổi vẫn dùng được
-        self.assertEqual(b.get("/api/dashboard").status_code, 401)   # phiên khác bị đăng xuất
+        self.assertEqual(a.get("/api/products").status_code, 200)   # phiên vừa đổi vẫn dùng được
+        self.assertEqual(b.get("/api/products").status_code, 401)   # phiên khác bị đăng xuất
         self.assertEqual(self.login("luu01")[1].status_code, 401)
         self.assertEqual(self.login("luu01", new)[1].status_code, 200)
 

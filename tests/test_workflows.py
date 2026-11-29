@@ -203,7 +203,7 @@ class StorageTest(Base):
         for _ in range(2):   # lệch 3 thùng: lần 1 bắt đếm lại, lần 2 chờ duyệt
             self.assertEqual(s.post(f"/api/storage/counts/{cid}/submit", json={"q_physical": 47}).status_code, 200)
         self.assertEqual(self.val("SELECT status FROM cycle_counts WHERE id=?", (cid,)), "pending_approve")
-        self.assertEqual(s.post(f"/api/storage/counts/{cid}/approve", json={"action": "approve"}).status_code, 200)
+        self.assertEqual(self.login("admin").post(f"/api/storage/counts/{cid}/approve", json={"action": "approve"}).status_code, 200)
         self.assertEqual(self.val("SELECT qty FROM batches WHERE id=?", (bid,)), 37)   # 40 - 3, không phải 47
         self.assertEqual(self.val("SELECT locked FROM batches WHERE id=?", (bid,)), 0)
         self.ledger_ok()
@@ -292,7 +292,7 @@ class CollabTest(Base):
         mods = {x["module"] for x in soan.get("/api/collab/audit").get_json()["items"]}
         self.assertNotIn("inbound", mods)   # soạn hàng không có po.view
         self.assertIn("inbound", {x["module"] for x in self.login("admin").get("/api/collab/audit").get_json()["items"]})
-        self.assertFalse(any(x.get("ref_no", "").startswith("PO-") for x in soan.get("/api/dashboard").get_json()["audits"]))
+        self.assertEqual(soan.get("/api/dashboard").status_code, 403)   # Tổng quan chỉ Quản lý kho; nhật ký vẫn lọc theo quyền
 
         x = self.login("xuat01")
         self.assertEqual(x.post("/api/collab/messages", json={"channel": "admin", "body": "Tin riêng cho quản lý"}).status_code, 200)

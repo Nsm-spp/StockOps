@@ -92,7 +92,7 @@ def alert_part(con):
 # Mỗi phần số liệu đưa cho Kvis kèm QUYỀN cần có để xem đúng phần đó ở nơi khác trong web.
 # Thêm phần mới (vd tồn theo lô cần inv.view, danh sách PO cần po.view) thì PHẢI khai quyền ở đây,
 # nếu không Kvis thành đường vòng qua phân quyền: hỏi chat thấy được thứ mà trang web chặn.
-PARTS = [("dash.view", kpi_part), ("dash.view", stock_part), ("dash.view", alert_part)]
+PARTS = [("dash.view", kpi_part), ("inv.view", stock_part), ("alert.view", alert_part)]
 
 
 def snapshot(con, role):
