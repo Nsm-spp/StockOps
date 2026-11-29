@@ -101,3 +101,12 @@ Trong lúc gộp PR, `main` có thêm 7 commit từ phiên khác: quét ảnh nh
 1. Chạy thử giao diện ở dev (cổng 5001): `python database.py reset` trong worktree, đăng nhập từng role, đi hết 3 luồng.
 2. Gộp `tich-hop-pr` vào `main` (fast-forward), push. Đóng 2 PR trên GitHub kèm link commit gộp, và báo Nsm-spp những chỗ đã sửa.
 3. Deploy: `capnhat.bat` ở `E:\StockOps-live`. Migration 010, 011, 012 sẽ chạy lên `wms.db` thật (có sao lưu tự động). Database đang chạy không có `data/customers.csv` nên danh mục khách trống: nạp bằng tay hoặc khách mới tự lấy kênh "tạp hóa".
+
+## 8. Cập nhật Claude — 29/11/2026
+
+- Đọc `CLAUDE.md` và tuân thủ toàn bộ Agent Rules; không triển khai thay đổi nghiệp vụ khi các quy định còn cần chủ dự án chốt.
+- Kiểm tra lại worktree `tich-hop-pr`: sạch trước khi xác minh; `git diff --check main...tich-hop-pr` không báo lỗi.
+- Dùng Python tại `E:\RANDOM\StockOps\.venv\Scripts\python.exe` (venv không nằm trong worktree tích hợp) chạy `python -m unittest discover tests`: **212 tests, OK** (225.812 giây).
+- Đã fast-forward `main` lên commit tích hợp `68ca1db` sau khi test xanh. Chưa push, chưa deploy và chưa thao tác PR từ xa.
+- Còn việc cần theo dõi/chốt: chạy thử UI thủ công qua 3 luồng và từng vai trò; quyết định quy định Time-slot bắt buộc, quyền duyệt kiểm kê/đặt bổ sung, quyền xem Tổng quan; cân nhắc 15 câu đánh giá Kvis còn lại. Các điểm này chưa tự sửa vì thay đổi quyền/nghiệp vụ cần quyết định của chủ dự án.
+- Không thay đổi code nghiệp vụ trong lần cập nhật này; chỉ cập nhật ghi chú bàn giao này để Claude nắm trạng thái.
