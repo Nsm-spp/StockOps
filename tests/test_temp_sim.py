@@ -73,6 +73,32 @@ class TempSimPhysicsTest(unittest.TestCase):
         self.assertEqual(len(rows), 384)
 
 
+class TempSimRealtimeTest(unittest.TestCase):
+    """Chạy mượt: nhiều nấc tốc độ, 4 nhịp/giây, đủ lịch sử cho cửa sổ tính tốc độ, gửi ít điểm cho trang."""
+
+    def test_co_nac_toc_do_trung_gian(self):
+        clock = SimClock(speed=30)
+        self.assertEqual(clock.state()["speed"], 30)
+        for v in (1, 10, 30, 60, 120, 600, 3600):
+            clock.set_speed(v)
+            self.assertEqual(clock.state()["speed"], v)
+        with self.assertRaises(ValueError):
+            clock.set_speed(7)
+
+    def test_mac_dinh_4_nhip_moi_giay(self):
+        import inspect
+        self.assertEqual(inspect.signature(create_app).parameters["tick_sec"].default, 0.25)
+
+    def test_lich_su_du_10_phut_o_x1_va_trang_nhan_it_diem(self):
+        sim = WarehouseThermalSim(seed=3)
+        t = datetime(2026, 11, 29, 9, 0, tzinfo=kho_tz())
+        for i in range(2400):   # 4 nhịp/giây x 600 giây = 10 phút ở x1
+            sim.step(0.25, t + timedelta(seconds=i * 0.25))
+        self.assertEqual(len(sim.zones["CHL"].history), 2400)
+        snap = sim.snapshot(t + timedelta(minutes=10))
+        self.assertTrue(all(len(z["history"]) == 120 for z in snap["zones"]))
+
+
 class TempSimAppTest(unittest.TestCase):
     def setUp(self):
         self.app = create_app(start_worker=False)

@@ -24,6 +24,12 @@ Mở trình duyệt tại: **http://localhost:5101**
 | `TEMP_SIM_PUSH` | `0` | `1` = tự động đẩy dữ liệu lên StockOps ngay khi khởi động |
 | `TZ_OFFSET` | `7` | Múi giờ kho (UTC+7) |
 
+## 2b. Nhịp chạy
+
+- Máy mô phỏng chạy 4 nhịp/giây và gửi lên StockOps mỗi nhịp; trang tại cổng 5101 cập nhật 4 lần/giây.
+- Tốc độ: x1, x10, x30, x60, x120, x600, x3600.
+- Tắt temp_sim quá 10 giây thì StockOps coi là mất tín hiệu: nhiệt độ các khu về giữa ngưỡng, có cảnh báo "Mất tín hiệu cảm biến" (ADR-024).
+
 ## 3. Hợp đồng API đẩy sang StockOps (dùng khi tích hợp)
 
 Khi bật đẩy tự động hoặc bấm **Gửi ngay 1 nhịp**, simulator gửi:

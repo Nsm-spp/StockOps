@@ -24,7 +24,7 @@ from sims.temp_sim.physics import WarehouseThermalSim
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
-def create_app(start_worker=True, tick_sec=1.0):
+def create_app(start_worker=True, tick_sec=0.25):   # 4 nhịp/giây: số và đồ thị chạy mượt, mỗi nhịp gửi luôn lên StockOps
     load_dotenv()
 
     tz_offset = int(os.getenv("TZ_OFFSET", "7"))
@@ -205,6 +205,6 @@ if __name__ == "__main__":
     # mở ra Wi-Fi thì người khác đổi đích sang máy họ là lấy được INGEST_KEY.
     host = os.getenv("TEMP_SIM_HOST", "127.0.0.1")
     debug = os.getenv("FLASK_DEBUG", "0") == "1"
-    app = create_app(start_worker=True, tick_sec=1.0)
+    app = create_app(start_worker=True)
     print(f"StockOps AIoT Temp Simulator đang chạy tại http://localhost:{port}")
     app.run(host=host, port=port, debug=debug, use_reloader=False)

@@ -43,7 +43,8 @@ function statusText(st) {
   return "Ổn định";
 }
 
-function renderZone(z) {
+// Dòng "Edge AIoT": tốc độ °C/phút và dự báo vượt ngưỡng
+function edgeHtml(z) {
   const rateStr = `${z.rate_c_per_min >= 0 ? "+" : ""}${z.rate_c_per_min.toFixed(3)} °C/phút`;
   let etaStr = "Xu hướng ổn định";
   if (z.status === "critical") {
@@ -51,13 +52,25 @@ function renderZone(z) {
   } else if (z.eta_breach_min !== null) {
     etaStr = `Dự báo vượt ngưỡng sau ~<strong>${z.eta_breach_min} phút</strong>`;
   }
+  return `<div>Edge AIoT: <strong>${rateStr}</strong> · ${etaStr}</div>`;
+}
 
-  const doorTxt = z.door_open_sec > 0 ? `Đóng cửa (${Math.ceil(z.door_open_sec)}s)` : "Mở cửa kho";
-  const compTxt = z.compressor_fault ? "Sửa máy nén" : "Hỏng máy nén";
-  const defTxt = z.defrost_sec > 0 ? `Tắt xả đá (${Math.ceil(z.defrost_sec)}s)` : "Xả đá";
+// Các nút sự cố của 1 khu: [sự cố, chữ, đang bật?]. Xả đá chỉ có ở kho mát, kho đông
+function acts(z) {
+  const out = [
+    ["door_open", z.door_open_sec > 0 ? `Đóng cửa (${Math.ceil(z.door_open_sec)}s)` : "Mở cửa kho", z.door_open_sec > 0],
+    ["compressor_fault", z.compressor_fault ? "Sửa máy nén" : "Hỏng máy nén", z.compressor_fault],
+  ];
+  if (z.code === "CHL" || z.code === "FRZ") {
+    out.push(["defrost", z.defrost_sec > 0 ? `Tắt xả đá (${Math.ceil(z.defrost_sec)}s)` : "Xả đá", z.defrost_sec > 0]);
+  }
+  return out;
+}
 
+// Vẽ thẻ 1 khu lần đầu; các lần sau chỉ đổi số, màu, chữ tại chỗ (updateZone) để không giật, không bấm hụt nút
+function renderZone(z) {
   return `
-    <article class="zone-card ${z.status}">
+    <article class="zone-card ${z.status}" data-code="${z.code}">
       <div class="zone-head">
         <div>
           <div class="zone-title">${z.code} · ${z.name}</div>
@@ -74,16 +87,33 @@ function renderZone(z) {
         <span>Mục tiêu: ${z.setpoint}°C</span>
       </div>
       ${drawSpark(z)}
-      <div class="edge-box">
-        <div>Edge AIoT: <strong>${rateStr}</strong> · ${etaStr}</div>
-      </div>
-      <div class="zone-actions">
-        <button class="btn ${z.door_open_sec > 0 ? "warn active" : ""}" data-act="door_open" data-zone="${z.code}" data-active="${z.door_open_sec <= 0}">${doorTxt}</button>
-        <button class="btn ${z.compressor_fault ? "warn active" : ""}" data-act="compressor_fault" data-zone="${z.code}" data-active="${!z.compressor_fault}">${compTxt}</button>
-        ${(z.code === "CHL" || z.code === "FRZ") ? `<button class="btn ${z.defrost_sec > 0 ? "warn active" : ""}" data-act="defrost" data-zone="${z.code}" data-active="${z.defrost_sec <= 0}">${defTxt}</button>` : ""}
-      </div>
+      <div class="edge-box">${edgeHtml(z)}</div>
+      <div class="zone-actions">${acts(z).map(([a, t, on]) =>
+        `<button class="btn ${on ? "warn active" : ""}" data-act="${a}" data-zone="${z.code}" data-active="${!on}">${t}</button>`).join("")}</div>
     </article>`;
 }
+
+function updateZone(c, z) {
+  c.className = `zone-card ${z.status}`;
+  const b = c.querySelector(".badge");
+  b.className = `badge ${z.status}`;
+  b.textContent = statusText(z.status);
+  c.querySelector(".temp-val").textContent = `${z.temp.toFixed(2)}°C`;
+  c.querySelector(".hum-val").textContent = `${z.hum.toFixed(1)}% RH`;
+  c.querySelector(".spark").outerHTML = drawSpark(z);
+  const e = edgeHtml(z);
+  if (c.querySelector(".edge-box").innerHTML !== e) c.querySelector(".edge-box").innerHTML = e;
+  const btns = c.querySelectorAll(".zone-actions [data-act]");
+  acts(z).forEach(([, t, on], i) => {
+    const btn = btns[i];
+    if (!btn) return;
+    btn.textContent = t;
+    btn.className = `btn ${on ? "warn active" : ""}`;
+    btn.dataset.active = String(!on);
+  });
+}
+
+const cards = {};   // mã khu -> thẻ đã vẽ
 
 function render(data) {
   const { clock, warehouse, ingest } = data;
@@ -102,7 +132,14 @@ function render(data) {
   $("#lbl-amb-h").textContent = `${warehouse.ambient.base_hum.toFixed(0)}%`;
   $("#lbl-diu-h").textContent = warehouse.ambient.diurnal_hum.toFixed(0);
 
-  $("#zones-grid").innerHTML = warehouse.zones.map(renderZone).join("");
+  const grid = $("#zones-grid");
+  for (const z of warehouse.zones) {
+    if (cards[z.code]) updateZone(cards[z.code], z);
+    else {
+      grid.insertAdjacentHTML("beforeend", renderZone(z));
+      cards[z.code] = grid.lastElementChild;
+    }
+  }
 
   if (!apiConfigLoaded) {
     $("#inp-url").value = ingest.target_url.replace(/\/api\/ingest\/sensor$/, "");
@@ -128,11 +165,15 @@ function render(data) {
   $("#payload-preview").textContent = JSON.stringify(ingest.last_payload || {}, null, 2);
 }
 
+// Hỏi trạng thái 4 lần/giây (khớp 4 nhịp/giây của máy mô phỏng); lần trước chưa xong thì bỏ qua
+let busy = false;
 async function refresh() {
+  if (busy) return;
+  busy = true;
   try {
     const res = await fetch("/api/sim/state");
     if (res.ok) render(await res.json());
-  } catch (_) {}
+  } catch (_) {} finally { busy = false; }
 }
 
 $("#btn-pause").onclick = async () => {
@@ -200,4 +241,4 @@ $("#btn-push-now").onclick = async () => {
 };
 
 refresh();
-setInterval(refresh, 1000);
+setInterval(refresh, 250);

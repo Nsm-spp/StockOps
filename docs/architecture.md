@@ -246,8 +246,8 @@ StockOps/
 - **Why now:** corpus < 1.000 đoạn → tìm cosine bằng numpy trên toàn bộ mất < 1ms; không cần vector DB.
 - **Lưu ý quan trọng:** RAG **không huấn luyện** model — nó tìm đoạn tài liệu liên quan rồi đưa vào prompt. Câu hỏi về **số liệu sống** ("SKU-003 còn bao nhiêu?") phải đi qua tool đọc DB, **không** qua RAG.
 
-### Realtime bằng polling 3–5 giây
-- **Role:** dashboard và trang giám sát tự gọi lại API định kỳ.
+### Realtime bằng polling 3–5 giây (nhiệt độ sống 1 giây, ADR-024)
+- **Role:** dashboard và trang giám sát tự gọi lại API định kỳ. Riêng ô nhiệt độ kho ở thanh bên hỏi `/api/climate` mỗi 1 giây (chủ dự án chốt 2026-11-29).
 - **Why now:** trễ vài giây chấp nhận được, < 10 người xem, không cần thêm hạ tầng.
 
 ### React + Next.js trong `web/` (được phép, dùng theo từng trang)
@@ -412,6 +412,12 @@ StockOps/
 - **Tradeoff:** mất dự báo khi khởi động lại (có lại sau 1 giây nếu cảm biến còn gửi); mỗi tiến trình giữ bản riêng (đúng với waitress 1 tiến trình, ADR-017; gunicorn nhiều worker sẽ lệch nhau); cảm biến không tự tính tốc độ (ESP32 đơn giản) thì không có dự báo; "phút" là phút theo đồng hồ cảm biến (simulator x60 thì nhanh gấp 60 lần ngoài đời).
 - **Revisit when:** có bảng `sensor_readings` (máy chủ tự tính tốc độ từ lịch sử, bỏ `TREND`), hoặc chạy nhiều tiến trình app.
 
+### ADR-024: Nhiệt độ sống 1 giây; cảm biến im quá 10 giây thì về giá trị ổn định
+- **Choice:** temp_sim chạy 4 nhịp/giây và gửi mỗi nhịp; tốc độ có thêm x10, x30, x120; trang sim cập nhật tại chỗ 4 lần/giây. StockOps: `core.SEEN` ghi lúc nhận số đo của từng khu; khu đã có số trong lần chạy này mà im quá `LOST = 10` giây thì `core.settle()` ghi `zones.temp` = giữa ngưỡng, bỏ dự báo, khu vào `GONE` và có 1 cảnh báo vừa `signal:SENSOR` (không nổi). `settle_now()` gọi ở đầu `GET /api/climate`, `/api/alerts`, `/api/dashboard`, không gọi trong `zone_status()`. Ô "Nhiệt độ kho" ở thanh bên (mọi role, `dash.view`) hỏi `GET /api/climate` mỗi 1 giây; màu từng khu (`level`) do máy chủ tính; trang Sơ đồ kho nghe sự kiện `climate` để đổi số tại chỗ.
+- **Why:** chủ dự án thấy temp_sim "cứng, không mượt" (1 nhịp/giây, ở x60 mỗi nhịp nhảy 1 phút; trang vẽ lại cả khối mỗi giây) và StockOps giữ mãi số cuối khi temp_sim tắt (cảnh báo đỏ treo). Chủ dự án chọn giữ chiều cảm biến gửi lên (giống ESP32, ADR-002, ADR-020) thay vì StockOps hỏi temp_sim, và chọn 1 giây cho nhiệt độ. Vẫn là polling (< 10 người, API nhỏ: 1 câu SELECT 4 dòng), chưa tới ngưỡng SSE.
+- **Tradeoff:** ghi database trong API GET (chỉ khi có khu vừa mất tín hiệu, transaction riêng có `lock`). Khu chưa từng có số trong lần chạy này giữ nguyên số trong database: khởi động lại StockOps khi temp_sim đang tắt thì số cuối còn đó tới khi temp_sim gửi lại. Cảm biến thật chết sẽ bị thay bằng giá trị ổn định, chỉ còn cảnh báo "mất tín hiệu" mức vừa: chấp nhận cho mô phỏng, phải xét lại khi có cảm biến thật. Độ ẩm giữ số cuối.
+- **Revisit when:** có cảm biến thật (mất tín hiệu nên là cảnh báo cao, không thay bằng giá trị ổn định), có bảng `sensor_readings` (lưu lúc nhận số đo để không mất sau khi khởi động lại), hoặc > 10 người mở cùng lúc (cân nhắc SSE).
+
 ## Lộ trình triển khai (các bước)
 
 Mỗi phase có **tiêu chí xong** — chưa đạt thì không sang phase sau.
@@ -491,6 +497,7 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | 2026-11-29 | Menu dọc bên trái, cảnh báo nổi cho admin và lưu kho | Spec `docs/superpowers/specs/2026-11-29-menu-trai-canh-bao-noi-design.md`; thanh bên chia nhóm (`GROUPS` trong `app.js`); `core.get_alerts()` thêm `key`; `GET /api/alerts` quyền `alert.view`; `static/js/alerts.js` hỏi mỗi 5 giây, cảnh báo mức cao nổi 8 giây rồi vào thanh bên, hết lỗi thì tự mất; `tests/test_alerts.py` |
 | 2026-11-29 | Cổng ingest bản tối thiểu, nối `temp_sim` | ADR-020; `roles.KEYED`, `guard()` kiểm `X-Ingest-Key`; `core.set_climate()`; `features/ingest.py`; `tests/test_ingest.py` |
 | 2026-11-29 | Dự báo sớm nhiệt độ | ADR-021; `core.TREND`, `core.soon()`, cảnh báo `soon:<khu>` nổi màu vàng; `/api/alerts` hỏi mỗi 3 giây; nổi lại sau khi mất > 60 giây |
+| 2026-11-29 | Nhiệt độ sống, mất tín hiệu thì ổn định | ADR-024; temp_sim 4 nhịp/giây, tốc độ x1/x10/x30/x60/x120/x600/x3600, trang cập nhật tại chỗ; `core.SEEN/GONE/settle`, `GET /api/climate`, `static/js/climate.js`, cảnh báo `signal:SENSOR` |
 
 ---
 To update, run `/planfirst` again.

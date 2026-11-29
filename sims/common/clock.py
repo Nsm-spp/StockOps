@@ -12,10 +12,10 @@ class SimClock:
     """Đồng hồ ảo thread-safe cho simulator.
 
     Tách riêng thời gian thực (monotonic) và thời gian mô phỏng để đổi tốc độ
-    (x1, x60, x600, x3600) hoặc tạm dừng mà không làm giật mốc thời gian.
+    (x1 … x3600, xem SPEEDS) hoặc tạm dừng mà không làm giật mốc thời gian.
     """
 
-    SPEEDS = (1, 60, 600, 3600)
+    SPEEDS = (1, 10, 30, 60, 120, 600, 3600)   # có nấc giữa để tăng tốc dần, không nhảy thẳng x1 -> x60
 
     def __init__(self, start=None, speed=60, tz_offset=7):
         self._lock = threading.Lock()
