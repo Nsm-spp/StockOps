@@ -26,7 +26,8 @@ class TestIngest(unittest.TestCase):
         self.env = os.environ.get("INGEST_KEY")
         dbm.DB = os.path.join(self.tmp, "test.db")
         self.app = create_app()   # load_dotenv() có thể nạp INGEST_KEY của .env, nên đặt lại sau dòng này
-        core.TREND.clear()   # dự báo giữ trong bộ nhớ, không để lần test trước ảnh hưởng
+        for x in (core.TREND, core.SEEN, core.GONE):   # trạng thái cảm biến giữ trong bộ nhớ, không để lần test trước ảnh hưởng
+            x.clear()
         os.environ["INGEST_KEY"] = KEY
         con = dbm.db()
         with con:
@@ -35,7 +36,8 @@ class TestIngest(unittest.TestCase):
         con.close()
 
     def tearDown(self):
-        core.TREND.clear()
+        for x in (core.TREND, core.SEEN, core.GONE):
+            x.clear()
         dbm.DB = self.old
         shutil.rmtree(self.tmp)
         if self.env is None:
@@ -60,6 +62,17 @@ class TestIngest(unittest.TestCase):
 
     def alerts(self):
         return list(self.full())
+
+    def climate(self, user="admin"):
+        c = self.app.test_client()
+        self.assertEqual(c.post("/api/login", json={"user": user, "pass": PW}).status_code, 200)
+        r = c.get("/api/climate")
+        self.assertEqual(r.status_code, 200)
+        return {z["code"]: z for z in r.get_json()["zones"]}
+
+    def silent(self, code="CHL"):
+        """Giả như khu code đã quá LOST giây không nhận được số đo nào."""
+        core.SEEN[code] -= core.LOST + 1
 
     def test_chua_dat_khoa_thi_tat(self):
         os.environ.pop("INGEST_KEY")
@@ -148,6 +161,51 @@ class TestIngest(unittest.TestCase):
         for v in ("0.1", True, float("inf"), 500.0):
             self.assertEqual(self.post({"readings": [one(temp=7.0, rate_c_per_min=v)]}).status_code, 400, v)
         self.assertNotIn("CHL", core.TREND)
+
+    def test_mat_tin_hieu_thi_ve_gia_tri_on_dinh(self):
+        self.post({"readings": [one(temp=9.5, rate_c_per_min=0.1)]})
+        self.assertEqual(self.climate()["CHL"]["state"], "live")
+        self.assertIn("temp:CHL", self.alerts())
+        self.silent()
+        z = self.climate()["CHL"]
+        self.assertEqual((z["state"], z["temp"], z["rate"], z["level"]), ("lost", 5.0, None, "lost"))   # giữa ngưỡng 2..8
+        self.assertEqual(self.zone()[0], 5.0)   # ghi vào database, Dashboard / Kvis / Sơ đồ kho cùng thấy
+        ks = self.alerts()
+        self.assertNotIn("temp:CHL", ks)
+        self.assertNotIn("soon:CHL", ks)
+        self.assertIn("signal:SENSOR", ks)
+        self.post({"readings": [one(temp=6.0)]})   # có tín hiệu lại
+        self.assertEqual(self.climate()["CHL"]["state"], "live")
+        self.assertNotIn("signal:SENSOR", self.alerts())
+
+    def test_canh_bao_cung_tu_ve_on_dinh(self):
+        self.post({"readings": [one(temp=9.5)]})
+        self.silent()
+        self.assertNotIn("temp:CHL", self.alerts())   # chỉ gọi /api/alerts cũng đủ, không cần mở ô nhiệt độ
+        self.assertEqual(self.zone()[0], 5.0)
+
+    def test_chua_tung_co_cam_bien_thi_giu_so_trong_database(self):
+        before = self.zone("FRZ")
+        z = self.climate()
+        self.assertEqual(z["FRZ"]["state"], "none")
+        self.assertEqual(self.zone("FRZ"), before)
+        self.assertNotIn("signal:SENSOR", self.alerts())
+
+    def test_climate_moi_role_xem_duoc(self):
+        con = dbm.db()
+        with con:
+            lock(con)
+            set_password(con, "soan01", PW)
+        con.close()
+        self.post({"readings": [one(temp=4.4, hum=70.0, rate_c_per_min=-0.05)]})
+        z = self.climate("soan01")["CHL"]
+        self.assertEqual((z["temp"], z["hum"], z["tmin"], z["tmax"], z["rate"], z["state"], z["level"]),
+                         (4.4, 70.0, 2.0, 8.0, -0.05, "live", "ok"))   # (2 - 4.4) / -0.05 = 48 phút: chưa "sắp vượt"
+        self.post({"readings": [one(temp=7.2, rate_c_per_min=0.1)]})
+        self.assertEqual(self.climate()["CHL"]["level"], "soon")
+        self.post({"readings": [one(temp=8.4)]})
+        self.assertEqual(self.climate()["CHL"]["level"], "bad")
+        self.assertEqual(self.app.test_client().get("/api/climate").status_code, 401)
 
     def test_backfill_khong_dung_vao_zones(self):
         before = self.zone()

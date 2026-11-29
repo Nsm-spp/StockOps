@@ -1,5 +1,5 @@
 // Feature: Nhập hàng (Nhóm 1 Inbound: CV1–CV4) — PO/ASN, Time-slot & Dock N1–N4, Mặt bằng/QC, Tem nhãn FEFO & Nhận kho.
-import { api, can, table, form, kpi, hbar, capCls, openModal, closeModal, dmy, dmyt, num, esc, STORE, toast } from "../core.js";
+import { api, can, table, form, kpi, hbar, capCls, openModal, closeModal, dmy, dmyt, num, esc, STORE, toast, today } from "../core.js";
 import { openScanModal } from "./vision.js";
 
 let pos = [];
@@ -326,7 +326,7 @@ function poRecv(id, pre = {}) {
   const cold = o.storage === "chilled" || o.storage === "frozen";
   form("Nhận hàng vào kho — " + o.po_no, [
     { k: "batch_no", label: "Số lô (Batch FEFO)", val: pre.batch_no || o.pre_batch || o.pre_label.batch_id },
-    { k: "exp", label: "Hạn sử dụng thực tế", type: "date", val: pre.exp || o.asn_exp || "" },
+    { k: "exp", label: "Hạn sử dụng thực tế", type: "date", val: pre.exp || o.asn_exp || today() },
     ...(cold ? [{ k: "measured_temp", label: `Nhiệt độ đo tại thùng xe °C (${o.storage === "frozen" ? "yêu cầu ≤ -18°C" : "yêu cầu 2–8°C"})`, val: o.storage === "frozen" ? "-19" : "5", opt: 1 }] : []),
     { k: "qty", label: "Số lượng đạt (thùng — cộng tồn kho)", type: "number", val: pre.qty || o.qty },
     { k: "loc", label: o.slot_hint ? `Ô kệ cất hàng — gợi ý ${o.slot_hint.spot}: ${o.slot_hint.reasons.join("; ")}` : "Ô kệ cất hàng (bỏ trống = tự chọn ô trống)",

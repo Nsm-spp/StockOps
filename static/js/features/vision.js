@@ -1,5 +1,5 @@
 // Feature: Computer Vision - Quét ảnh nhãn/thùng hàng nhận diện mã SKU.
-import { api, can, form, toast, table, openModal, closeModal, STORE, dmy, num, esc } from "../core.js";
+import { api, can, form, toast, table, openModal, closeModal, STORE, dmy, num, esc, today } from "../core.js";
 
 let stream = null;      // luồng camera đang bật (nếu có)
 let history = [];       // lịch sử quét trong phiên hiện tại
@@ -108,7 +108,7 @@ function cvQuickRecv(poId) {
   if (!po) return;
   form("Nhận hàng " + po.po_no + " (" + lastRes.product.sku + ")", [
     { k: "batch_no", label: "Số lô (Batch)", val: x.batch_no || ("L" + Date.now().toString().slice(-5)) },
-    { k: "exp", label: "Hạn sử dụng", type: "date", val: x.exp || "" },
+    { k: "exp", label: "Hạn sử dụng", type: "date", val: x.exp || today() },
     { k: "qty", label: "Số lượng đạt (thùng)", type: "number", val: x.qty || po.qty },
     { k: "dmg", label: "Số lượng hỏng (không nhập kho)", type: "number", val: 0 },
   ], (v) => api(`/pos/${po.id}/receive`, "POST", v), "Nhận vào kho");
@@ -122,7 +122,7 @@ function cvQuickPo() {
   form("Tạo PO cho " + p.sku, [
     { k: "product_id", label: "Sản phẩm", opts: [[p.id, p.sku + " " + p.name]] },
     { k: "qty", label: "Số lượng đặt (thùng)", type: "number", val: x.qty || 100 },
-    { k: "eta", label: "Ngày dự kiến đến", type: "date", opt: 1 },
+    { k: "eta", label: "Ngày dự kiến đến", type: "date", val: today(), opt: 1 },
   ], (v) => api("/pos", "POST", v));
 }
 

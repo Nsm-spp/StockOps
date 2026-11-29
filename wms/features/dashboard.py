@@ -1,7 +1,7 @@
 """Feature: Dashboard tổng quan vận hành — cá nhân hóa gợi ý công việc theo từng vai trò (5 role)."""
 from flask import Blueprint, g, jsonify, request
 
-from ..core import get_alerts, get_kpis, reorder, stock_by_sku, stock_status, zone_status
+from ..core import get_alerts, get_kpis, reorder, settle_now, stock_by_sku, stock_status, zone_status
 from ..db import db, day, rows
 from ..roles import audit_mods
 
@@ -53,6 +53,7 @@ def api_dash():
     n = request.args.get("days", 7, type=int)
     n = n if n in (7, 14, 30) else 7
     role = g.user["role"] if getattr(g, "user", None) else ""   # guard() luôn gắn g.user; trống = không gợi ý gì
+    settle_now()   # cảm biến im quá lâu: đưa nhiệt độ về giá trị ổn định trước khi tính cảnh báo
     con = db()
     k = get_kpis(con)
     al = get_alerts(con)

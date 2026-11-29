@@ -21,6 +21,7 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Chức năng | Quản trị | Nhập kho | Lưu kho | Soạn hàng | Xuất kho |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Xem Tổng quan toàn kho: chỉ số, cảnh báo (chỉ Quản lý kho) | ✓ |  |  |  |  |
+| Xem nhiệt độ sống ở thanh bên (1 giây/lần, ADR-024) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Nhận cảnh báo nổi, xem cảnh báo ở thanh bên | ✓ |  | ✓ |  |  |
 | Hỏi trợ lý Kvis | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Chat nội bộ và xem nhật ký thao tác liên phòng ban | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -43,10 +44,6 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Xác nhận đã giao (e-POD) và xử lý cảnh báo giao vận | ✓ |  |  |  | ✓ |
 | Xem trang Phân tích | ✓ |  |  |  |  |
 | Quét ảnh nhận diện SKU (CV) | ✓ | ✓ | ✓ | ✓ | ✓ |
-
-Nhật ký thao tác (trang Phối hợp; khung trên Tổng quan chỉ Quản lý): mỗi role chỉ thấy dòng của module mình có quyền xem
-(`roles.AUDIT_PERM`: nhập hàng cần `po.view`, lưu kho cần `inv.view`, soạn/xuất cần `so.view`).
-Duyệt kiểm kê và đặt bổ sung theo ROP: chỉ Quản lý kho. Tổng quan toàn kho: chỉ Quản lý kho. Chat nội bộ: Quản trị đọc mọi kênh; role khác đọc kênh "Toàn kho", kênh của role mình và tin chính mình gửi.
 
 ## Có trong sơ đồ nhưng phần mềm chưa làm
 

@@ -5,6 +5,7 @@ endpoint ingest, client không làm sập simulator mà lưu trạng thái + pay
 """
 import threading
 from collections import deque
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -29,6 +30,9 @@ class IngestClient:
         self.last_sent_at = ""
         self.last_payload = None
         self.history = deque(maxlen=20)
+        self._next = None                 # payload mới nhất chờ luồng gửi nền (offer)
+        self._ev = threading.Event()
+        self._th = None
 
     def configure(self, base_url=None, ingest_key=None, enabled=None):
         with self._lock:
@@ -42,13 +46,41 @@ class IngestClient:
     def target_url(self):
         return f"{self.base_url}{self.endpoint}"
 
+    def wire_url(self):
+        """Địa chỉ thật để gửi: localhost -> 127.0.0.1. Trên Windows, requests tới "localhost" thử IPv6 trước
+        mà StockOps chỉ nghe IPv4, mỗi lần gửi mất ~2 giây; 127.0.0.1 chỉ ~15 ms."""
+        u = urlsplit(self.target_url())
+        if u.hostname != "localhost":
+            return self.target_url()
+        return urlunsplit(u._replace(netloc=u.netloc.replace("localhost", "127.0.0.1", 1)))
+
+    def offer(self, payload):
+        """Đưa payload mới nhất cho luồng gửi nền rồi trả về ngay: vòng mô phỏng 4 nhịp/giây không phải chờ mạng.
+        Mạng chậm thì các payload cũ đang chờ bị bỏ, chỉ gửi bản mới nhất (StockOps chỉ cần số đo hiện tại)."""
+        with self._lock:
+            self._next = payload
+            self.last_payload = payload
+            if self._th is None:
+                self._th = threading.Thread(target=self._loop, name="ingest-sender", daemon=True)
+                self._th.start()
+        self._ev.set()
+
+    def _loop(self):
+        while True:
+            self._ev.wait()
+            self._ev.clear()
+            with self._lock:
+                p, self._next = self._next, None
+            if p is not None:
+                self.send(p)
+
     def send(self, payload, force=False):
         """Gửi 1 payload JSON lên endpoint ingest. Trả về dict kết quả."""
         with self._lock:
             self.last_payload = payload
             if not self.enabled and not force:
                 return {"ok": False, "skipped": True, "reason": "Chế độ đẩy API đang tắt"}
-            url = self.target_url()
+            url = self.wire_url()
             headers = {"Content-Type": "application/json"}
             if self.ingest_key:
                 headers["X-Ingest-Key"] = self.ingest_key

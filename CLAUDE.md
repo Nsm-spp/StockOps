@@ -11,7 +11,7 @@ Full spec: `./docs/architecture.md` — read before adding any infrastructure.
 - ML: scikit-learn HistGradientBoosting + pandas, trained offline in `ml/`, served via joblib
 - Agent: single LLM with tool calling, hand-written loop in `wms/ai/`; LLM called via `requests` to an OpenAI-compatible endpoint (OpenRouter by default) configured by `.env`
 - RAG: local sentence-transformers embeddings stored in SQLite, numpy cosine search
-- Realtime: polling every 3–5 s
+- Realtime: polling every 3–5 s (live zone temperatures: 1 s, ADR-024)
 
 ### Agent Rules
 - DO NOT add infrastructure that isn't solving a problem you have today.
@@ -40,6 +40,6 @@ Full spec: `./docs/architecture.md` — read before adding any infrastructure.
 - Every model MUST beat a seasonal-naive baseline on a time-based holdout (last 28 days) before it is served.
 - NEVER put API keys in frontend code or commit `.env`.
 - The live system runs from a separate clone, `E:\StockOps-live` (port 5000, real `wms.db`, ADR-019). NEVER edit files, run `database.py reset` or switch branches there; change code in the dev folder (port 5001), merge into `main`, then deploy with `capnhat.bat` in `E:\StockOps-live`.
-- PREFER polling (3–5 s) for live views over WebSocket/SSE.
+- PREFER polling (3–5 s; live zone temperatures 1 s, ADR-024) for live views over WebSocket/SSE.
 - Write code comments in Vietnamese; keep variable names short and consistent with existing code (`con`, `rows`, `day`, `bad`, `log`).
 <!-- planfirst:end -->

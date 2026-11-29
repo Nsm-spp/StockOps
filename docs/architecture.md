@@ -246,8 +246,8 @@ StockOps/
 - **Why now:** corpus < 1.000 đoạn → tìm cosine bằng numpy trên toàn bộ mất < 1ms; không cần vector DB.
 - **Lưu ý quan trọng:** RAG **không huấn luyện** model — nó tìm đoạn tài liệu liên quan rồi đưa vào prompt. Câu hỏi về **số liệu sống** ("SKU-003 còn bao nhiêu?") phải đi qua tool đọc DB, **không** qua RAG.
 
-### Realtime bằng polling 3–5 giây
-- **Role:** dashboard và trang giám sát tự gọi lại API định kỳ.
+### Realtime bằng polling 3–5 giây (nhiệt độ sống 1 giây, ADR-024)
+- **Role:** dashboard và trang giám sát tự gọi lại API định kỳ. Riêng ô nhiệt độ kho ở thanh bên hỏi `/api/climate` mỗi 1 giây (chủ dự án chốt 2026-11-29).
 - **Why now:** trễ vài giây chấp nhận được, < 10 người xem, không cần thêm hạ tầng.
 
 ### React + Next.js trong `web/` (được phép, dùng theo từng trang)
@@ -423,6 +423,11 @@ StockOps/
 - **Why:** PR viết trên main cũ (trước csv-data, `lock()`, `released`, giờ kho) nên nếu gộp nguyên sẽ: trùng số migration, ghi đè dữ liệu mẫu, mất khóa chống ghi trùng, duyệt kiểm kê ghi đè tồn (sai khi lô xuất trong lúc đếm), trả đơn xóa picks phá bất biến `reserved`, đối chiếu 3 chiều đếm cả lần soạn đã trả, và để role soạn hàng đọc chi tiết PO qua nhật ký.
 - **Tradeoff:** nhiệt độ thùng xe là số mô phỏng (`temp_log_json`, nút "mô phỏng sự cố"); mã QR in ra là hình vẽ từ mã đơn, không quét được bằng máy quét thật (quét = gõ/đọc mã đơn); cân nặng, dễ vỡ, lead time của 35 SKU đang là mặc định (10 kg, 0, 2 ngày) chờ số thật trong `products.csv`; quyền rộng hơn trước: Nhập kho, Lưu kho được tạo PO, Xuất kho được tạo đơn bán.
 - **Revisit when:** có cảm biến/temp_sim cho xe (thay `temp_log_json` mô phỏng), có máy quét mã vạch/QR thật, hoặc cần duyệt kiểm kê theo cấp (hiện `approval_level` chỉ là gợi ý, ai có `inv.adjust` cũng duyệt được).
+### ADR-024: Nhiệt độ sống 1 giây; cảm biến im quá 10 giây thì về giá trị ổn định
+- **Choice:** temp_sim chạy 4 nhịp/giây và gửi mỗi nhịp qua luồng gửi nền (`IngestClient.offer`: mạng chậm thì chỉ gửi bản mới nhất, vòng mô phỏng không chờ); địa chỉ `localhost` được gửi tới `127.0.0.1` (Windows thử IPv6 trước, mỗi lần gửi mất ~2 giây, đây là lý do chính bản cũ chỉ chạy ~1 nhịp/2 giây); tốc độ có thêm x10, x30, x120; trang sim cập nhật tại chỗ 4 lần/giây. StockOps: `core.SEEN` ghi lúc nhận số đo của từng khu; khu đã có số trong lần chạy này mà im quá `LOST = 10` giây thì `core.settle()` ghi `zones.temp` = giữa ngưỡng, bỏ dự báo, khu vào `GONE` và có 1 cảnh báo vừa `signal:SENSOR` (không nổi). `settle_now()` gọi ở đầu `GET /api/climate`, `/api/alerts`, `/api/dashboard`, không gọi trong `zone_status()`. Ô "Nhiệt độ kho" ở thanh bên (mọi role, `dash.view`) hỏi `GET /api/climate` mỗi 1 giây; màu từng khu (`level`) do máy chủ tính; trang Sơ đồ kho nghe sự kiện `climate` để đổi số tại chỗ.
+- **Why:** chủ dự án thấy temp_sim "cứng, không mượt" (1 nhịp/giây, ở x60 mỗi nhịp nhảy 1 phút; trang vẽ lại cả khối mỗi giây) và StockOps giữ mãi số cuối khi temp_sim tắt (cảnh báo đỏ treo). Chủ dự án chọn giữ chiều cảm biến gửi lên (giống ESP32, ADR-002, ADR-020) thay vì StockOps hỏi temp_sim, và chọn 1 giây cho nhiệt độ. Vẫn là polling (< 10 người, API nhỏ: 1 câu SELECT 4 dòng), chưa tới ngưỡng SSE.
+- **Tradeoff:** ghi database trong API GET (chỉ khi có khu vừa mất tín hiệu, transaction riêng có `lock`). Khu chưa từng có số trong lần chạy này giữ nguyên số trong database: khởi động lại StockOps khi temp_sim đang tắt thì số cuối còn đó tới khi temp_sim gửi lại. Cảm biến thật chết sẽ bị thay bằng giá trị ổn định, chỉ còn cảnh báo "mất tín hiệu" mức vừa: chấp nhận cho mô phỏng, phải xét lại khi có cảm biến thật. Độ ẩm giữ số cuối.
+- **Revisit when:** có cảm biến thật (mất tín hiệu nên là cảnh báo cao, không thay bằng giá trị ổn định), có bảng `sensor_readings` (lưu lúc nhận số đo để không mất sau khi khởi động lại), hoặc > 10 người mở cùng lúc (cân nhắc SSE).
 
 ## Lộ trình triển khai (các bước)
 
@@ -505,6 +510,7 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | 2026-11-27 | Kvis A1: agent tự gọi tool đọc dữ liệu | ADR-022 (số gốc trên nhánh là ADR-017, đổi khi gộp vì main đã dùng 017–020 và nhánh du-bao-som giữ 021); `wms/ai/tools.py` (8 tool chỉ đọc, lọc theo quyền role), `agent.py` (tối đa 5 bước, ghi `chat_logs`, không giữ khóa DB khi chờ LLM, lui về snapshot khi model không gọi được tool), `llm.chat` trả `tool_calls` + `NoTools`; migration `010_ai.sql`; dòng "Đã tra" trong chat; `scripts/eval_agent.py` + 20 câu. Chấm thật 5 câu: nemotron-3-nano-omni-30b-a3b-reasoning:free 5/5 (chọn làm mặc định), gemma-4-31b-it:free bị 429 chưa đo; còn 15 câu chạy tiếp bằng `--resume`. Dọn nợ: mọi khối ghi gọi `lock(con)` (`tests/test_rules.py`), model mặc định cố định thay `openrouter/free`. **Thứ tự gộp nhánh:** gộp `csv-data` (`009_fmcg.sql`) vào main TRƯỚC `kvis-a1` (`010_ai.sql`): `migrate()` bỏ qua mọi file có số ≤ `user_version`, nên database nào đã chạy 010 khi chưa có 009 sẽ không bao giờ chạy 009 nữa và phải reset |
 | 2026-11-29 | Dự báo sớm nhiệt độ | ADR-021; `core.TREND`, `core.soon()`, cảnh báo `soon:<khu>` nổi màu vàng; `/api/alerts` hỏi mỗi 3 giây; nổi lại sau khi mất > 60 giây |
 | 2026-11-29 | Gộp PR #2 (kvis-a1) và PR #1 (quy trình vận hành) vào nhánh `tich-hop-pr` | ADR-023; migration `011_ops_workflows`, `012_dock_reject`; `wms/xlsx.py`, `storage_ai.py`, `outbound_ai.py`, `features/collab.py`, trang Phối hợp; `data/customers.csv` + cột mới ở `sos`, `pos`, `vehicles`; `tests/test_workflows.py` viết lại không phụ thuộc dữ liệu mẫu; `test_so_migration_lien_mach` |
+| 2026-11-29 | Nhiệt độ sống, mất tín hiệu thì ổn định | ADR-024; temp_sim 4 nhịp/giây, tốc độ x1/x10/x30/x60/x120/x600/x3600, trang cập nhật tại chỗ; `core.SEEN/GONE/settle`, `GET /api/climate`, `static/js/climate.js`, cảnh báo `signal:SENSOR` |
 
 ---
 To update, run `/planfirst` again.

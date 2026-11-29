@@ -1,5 +1,5 @@
 // Feature: Soạn hàng - đơn bán theo kênh khách hàng, FEFO, đơn bị trả về và lộ trình lấy hàng tối ưu.
-import { api, can, table, confirmBox, soTag, pickList, loc, dmy, num, esc } from "../core.js";
+import { api, can, table, confirmBox, soTag, pickList, loc, dmy, num, esc, today } from "../core.js";
 
 // Các nút thao tác theo trạng thái đơn: Mới -> Soạn FEFO / Hủy; Đã soạn -> Soạn lại / Hủy
 const acts = (o) => [

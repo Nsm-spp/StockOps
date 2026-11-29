@@ -128,7 +128,24 @@ const zoneList = () => `<button type="button" aria-pressed="${!zone}" onclick="w
   + d.zones.map((z) => `<button type="button" aria-pressed="${zone === z.code}" onclick="whZone('${z.code}')">
     <span class="nm"><span>${esc(z.name)}</span>${loc(z.code)}</span><div class="track"><div class="fill ${capCls(z.pct)}" style="width:${Math.min(z.pct, 100)}%"></div></div>
     <small>${num(z.used)} / ${num(z.cap)} thùng, ${num(z.pct)}%</small>
-    <small class="${z.temp >= z.tmin && z.temp <= z.tmax ? "" : "bad"}">${num(z.temp)}°C, ẩm ${num(z.hum)}%${z.temp >= z.tmin && z.temp <= z.tmax ? "" : ", ngoài ngưỡng"}</small></button>`).join("");
+    <small data-cl="${esc(z.code)}" class="${climTxt(z)[0]}">${climTxt(z)[1]}</small></button>`).join("");
+
+// Dòng nhiệt độ của 1 khu: [class màu, chữ]. Dùng khi vẽ trang và khi climate.js báo số mới mỗi giây
+function climTxt(z) {
+  const ok = z.temp >= z.tmin && z.temp <= z.tmax;
+  return [ok ? "" : "bad", `${num(z.temp)}°C, ẩm ${num(z.hum)}%${z.state === "lost" ? ", mất tín hiệu" : ok ? "" : ", ngoài ngưỡng"}`];
+}
+
+// Nhiệt độ sống (climate.js, 1 giây/lần): cập nhật dòng nhiệt độ ở danh sách khu tại chỗ, không tải lại trang 3D
+window.addEventListener("climate", (e) => {
+  for (const z of e.detail) {
+    const k = d?.zones?.find((x) => x.code === z.code);
+    if (k) Object.assign(k, { temp: z.temp, hum: z.hum });   // khung chi tiết khu đọc số từ đây
+    const el = document.querySelector(`[data-cl="${CSS.escape(z.code)}"]`);
+    if (!el) continue;
+    [el.className, el.textContent] = climTxt(z);
+  }
+});
 
 // Khung chi tiết bên phải: ô đang chọn, hoặc kết quả tìm, hoặc hướng dẫn
 function info() {

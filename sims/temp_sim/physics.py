@@ -105,7 +105,7 @@ def _linear_slope_per_min(points):
 class ZoneThermalState:
     """Trạng thái nhiệt - ẩm và các sự cố đang hoạt động của 1 khu kho."""
 
-    def __init__(self, code, spec, history_len=240):
+    def __init__(self, code, spec, history_len=2400):   # 4 nhịp/giây x 10 phút: đủ cửa sổ RATE_WINDOW_SEC cả khi chạy x1
         self.code = code
         self.spec = spec
         self.temp = spec["setpoint"]
@@ -318,7 +318,7 @@ class WarehouseThermalSim:
                     "door_open_sec": round(z.door_sec, 0),
                     "defrost_sec": round(z.defrost_sec, 0),
                     "events": z.active_events(self.power_outage),
-                    "history": list(z.history)[-90:],
+                    "history": list(z.history)[-120:],   # trang chỉ vẽ 120 điểm cuối, không gửi cả 2400
                 })
             return {
                 "ambient": {
