@@ -17,7 +17,7 @@ Chủ dự án duyệt ngày 2026-11-29: temp_sim vẫn tự gửi lên StockOps
 - Hồi quy giới hạn: hồ sơ ADR-024, cập nhật dòng Realtime trong `architecture.md` và `CLAUDE.md`.
 
 **temp_sim**
-- 4 nhịp/giây (`tick_sec = 0.25`), gửi lên StockOps mỗi nhịp.
+- 4 nhịp/giây (`tick_sec = 0.25`), gửi lên StockOps mỗi nhịp bằng luồng nền (chỉ gửi bản mới nhất), gửi tới `127.0.0.1` thay cho `localhost` (đo được: `localhost` mất ~2 giây/lần trên Windows, `127.0.0.1` ~15 ms).
 - Tốc độ: x1, x10, x30, x60, x120, x600, x3600.
 - Lịch sử 2400 điểm (đủ 10 phút mô phỏng ở x1 cho cửa sổ tính tốc độ); trang chỉ nhận 120 điểm cuối.
 - Trang sim hỏi trạng thái 4 lần/giây, cập nhật số, nhãn, nút, đường đồ thị tại chỗ (không thay cả khối HTML).

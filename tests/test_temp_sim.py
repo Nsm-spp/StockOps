@@ -99,6 +99,45 @@ class TempSimRealtimeTest(unittest.TestCase):
         self.assertTrue(all(len(z["history"]) == 120 for z in snap["zones"]))
 
 
+class IngestClientTest(unittest.TestCase):
+    """Gửi lên StockOps không được làm khựng vòng mô phỏng 4 nhịp/giây."""
+
+    def test_localhost_gui_qua_ipv4(self):
+        # Windows: requests tới "localhost" thử IPv6 trước, Flask chỉ nghe IPv4 -> mỗi lần gửi mất ~2 giây
+        from sims.common.client import IngestClient
+        c = IngestClient(base_url="http://localhost:5001", enabled=True)
+        with patch("sims.common.client.requests.post") as mp:
+            mp.return_value.status_code = 200
+            c.send({"readings": []})
+        self.assertTrue(mp.call_args[0][0].startswith("http://127.0.0.1:5001/"))
+
+    def test_offer_khong_cho_mang_va_chi_gui_ban_moi_nhat(self):
+        import threading
+        import time
+        from sims.common.client import IngestClient
+        sent, gate = [], threading.Event()
+
+        def slow(url, json, headers, timeout):
+            gate.wait(2)   # giả mạng chậm: lần gửi đầu bị giữ lại
+            sent.append(json["n"])
+            r = type("R", (), {"status_code": 200, "text": "ok"})()
+            return r
+
+        c = IngestClient(enabled=True)
+        with patch("sims.common.client.requests.post", side_effect=slow):
+            t = time.perf_counter()
+            for n in range(5):
+                c.offer({"n": n, "readings": []})
+            self.assertLess(time.perf_counter() - t, 0.2)   # vòng mô phỏng không phải chờ
+            gate.set()
+            for _ in range(40):
+                if sent and sent[-1] == 4:
+                    break
+                time.sleep(0.05)
+        self.assertEqual(sent[-1], 4)          # bản mới nhất luôn được gửi
+        self.assertLess(len(sent), 5)          # các bản cũ trong lúc chờ mạng bị bỏ qua
+
+
 class TempSimAppTest(unittest.TestCase):
     def setUp(self):
         self.app = create_app(start_worker=False)

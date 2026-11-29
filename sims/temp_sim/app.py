@@ -56,8 +56,11 @@ def create_app(start_worker=True, tick_sec=0.25):   # 4 nhịp/giây: số và �
             payload = sim.step(0.0, sim_now)
         else:
             payload = sim.step(dt_sim, sim_now)
-        if client.enabled or force_push:
-            return payload, client.send(payload, force=force_push)
+        if force_push:   # "Gửi ngay": gửi luôn và trả kết quả cho trang
+            return payload, client.send(payload, force=True)
+        if client.enabled:   # nhịp thường: luồng nền gửi, vòng mô phỏng không chờ mạng (xem IngestClient.offer)
+            client.offer(payload)
+            return payload, {"ok": None, "queued": True}
         client.last_payload = payload
         return payload, {"ok": False, "skipped": True}
 
