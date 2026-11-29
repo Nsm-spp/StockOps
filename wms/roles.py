@@ -14,7 +14,7 @@ ALL = set(ROLES)
 
 # quyền -> (mô tả, các role được dùng, các API thuộc quyền này)
 PERMS = {
-    "dash.view": ("Xem Tổng quan: chỉ số, cảnh báo", ALL, {"GET /api/dashboard"}),
+    "dash.view": ("Xem Tổng quan toàn kho: chỉ số, cảnh báo (chỉ Quản lý kho)", {"admin"}, {"GET /api/dashboard"}),
     "alert.view": ("Nhận cảnh báo nổi, xem cảnh báo ở thanh bên", {"admin", "storage"}, {"GET /api/alerts"}),
     "chat.use": ("Hỏi trợ lý Kvis", ALL, {"GET /api/chat/status", "POST /api/chat"}),
     "collab.use": ("Chat nội bộ và xem nhật ký thao tác liên phòng ban", ALL, {
@@ -48,8 +48,11 @@ PERMS = {
         "POST /api/storage/transfers/<int:tid>/confirm",
         "POST /api/storage/counts",
         "POST /api/storage/counts/<int:cid>/submit",
+    }),
+    "inv.approve": ("Duyệt điều chỉnh tồn sau kiểm kê (Quản lý kho phê duyệt)", {"admin"}, {
         "POST /api/storage/counts/<int:cid>/approve",
     }),
+    "po.reorder": ("Duyệt đặt hàng bổ sung theo ROP (Quản lý kho phê duyệt)", {"admin"}, {"POST /api/pos/reorder"}),
     "inv.export": ("Xuất file CSV tồn kho", {"admin", "storage"}, {"GET /api/export/inventory.csv"}),
     "so.view": ("Xem đơn bán, đội xe và bảng điều phối xuất", {"admin", "picking", "shipping"}, {
         "GET /api/orders", "GET /api/outbound/board",

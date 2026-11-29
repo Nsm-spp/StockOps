@@ -20,7 +20,7 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 
 | Chức năng | Quản trị | Nhập kho | Lưu kho | Soạn hàng | Xuất kho |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Xem Tổng quan: chỉ số, cảnh báo | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Xem Tổng quan toàn kho: chỉ số, cảnh báo (chỉ Quản lý kho) | ✓ |  |  |  |  |
 | Nhận cảnh báo nổi, xem cảnh báo ở thanh bên | ✓ |  | ✓ |  |  |
 | Hỏi trợ lý Kvis | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Chat nội bộ và xem nhật ký thao tác liên phòng ban | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -32,6 +32,8 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Xem sơ đồ kho 2D, 3D | ✓ | ✓ | ✓ | ✓ |  |
 | Xem tồn kho, phân tích Slotting/ROP/SLOB và gợi ý vị trí | ✓ | ✓ | ✓ | ✓ |  |
 | Điều chỉnh tồn, kiểm kê ABC/RCA, đổi QC và điều chuyển 2 đầu | ✓ |  | ✓ |  |  |
+| Duyệt điều chỉnh tồn sau kiểm kê (Quản lý kho phê duyệt) | ✓ |  |  |  |  |
+| Duyệt đặt hàng bổ sung theo ROP (Quản lý kho phê duyệt) | ✓ |  |  |  |  |
 | Xuất file CSV tồn kho | ✓ |  | ✓ |  |  |
 | Xem đơn bán, đội xe và bảng điều phối xuất | ✓ |  |  | ✓ | ✓ |
 | Tạo đơn bán (SO) và bóc tách file đơn hàng | ✓ |  |  |  | ✓ |
@@ -42,9 +44,9 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Xem trang Phân tích | ✓ |  |  |  |  |
 | Quét ảnh nhận diện SKU (CV) | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-Nhật ký thao tác (trang Phối hợp, khung trên Tổng quan): mỗi role chỉ thấy dòng của module mình có quyền xem
+Nhật ký thao tác (trang Phối hợp; khung trên Tổng quan chỉ Quản lý): mỗi role chỉ thấy dòng của module mình có quyền xem
 (`roles.AUDIT_PERM`: nhập hàng cần `po.view`, lưu kho cần `inv.view`, soạn/xuất cần `so.view`).
-Chat nội bộ: Quản trị đọc mọi kênh; role khác đọc kênh "Toàn kho", kênh của role mình và tin chính mình gửi.
+Duyệt kiểm kê và đặt bổ sung theo ROP: chỉ Quản lý kho. Tổng quan toàn kho: chỉ Quản lý kho. Chat nội bộ: Quản trị đọc mọi kênh; role khác đọc kênh "Toàn kho", kênh của role mình và tin chính mình gửi.
 
 ## Có trong sơ đồ nhưng phần mềm chưa làm
 

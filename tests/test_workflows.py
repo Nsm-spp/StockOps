@@ -169,6 +169,23 @@ class InboundTest(Base):
         self.ledger_ok()
 
 
+class QuyDinhQuanLyTest(Base):
+    """Quy định Quản lý kho: chỉ Quản lý duyệt kiểm kê, đặt bổ sung và xem Tổng quan toàn kho."""
+    def test_chi_quan_ly_duyet_kiem_ke_va_dat_bo_sung(self):
+        bid = self.batch(self.dry, "L-QL", 300, 20, "DRY")
+        s = self.login("luu01")
+        self.assertEqual(s.post("/api/storage/counts", json={"batch_id": bid}).status_code, 200)
+        cid = self.val("SELECT id FROM cycle_counts WHERE batch_id=?", (bid,))
+        s.post(f"/api/storage/counts/{cid}/submit", json={"q_physical": 15})
+        self.assertEqual(s.post(f"/api/storage/counts/{cid}/approve", json={"action": "approve"}).status_code, 403)
+        self.assertEqual(s.post("/api/pos/reorder", json={"product_id": self.dry, "qty": 50}).status_code, 403)
+        self.assertEqual(s.get("/api/dashboard").status_code, 403)
+        a = self.login("admin")
+        self.assertEqual(a.post(f"/api/storage/counts/{cid}/approve", json={"action": "approve"}).status_code, 200)
+        self.assertEqual(a.post("/api/pos/reorder", json={"product_id": self.dry, "qty": 50}).status_code, 200)
+        self.ledger_ok()
+
+
 class StorageTest(Base):
     def test_kiem_ke_chi_cong_tru_phan_lech(self):
         """Hàng soạn trước khi khóa kiểm kê vẫn xuất được trong lúc đếm; duyệt kiểm kê không được ghi đè tồn."""

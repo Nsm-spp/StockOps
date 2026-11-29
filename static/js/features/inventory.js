@@ -58,10 +58,10 @@ function invCountSubmit(cid, qSys) {
 // Đặt bổ sung: mở form xác nhận (sửa được số lượng, ngày về) thay vì tạo PO ngay khi lỡ tay bấm
 function invCreatePo(pid, qty, sku) {
   const d1 = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
-  form(`Đặt bổ sung ${sku} (gợi ý theo ROP)`, [
+  form(`Đặt bổ sung ${sku} (gợi ý theo ROP, Quản lý duyệt)`, [
     { k: "qty", label: "Số lượng đặt (thùng)", type: "number", val: qty },
     { k: "eta", label: "Ngày dự kiến về", type: "date", val: d1 },
-  ], (v) => api("/pos", "POST", { ...v, product_id: pid }), "Tạo PO");
+  ], (v) => api("/pos/reorder", "POST", { ...v, product_id: pid }), "Duyệt & tạo PO");
 }
 
 Object.assign(window, { invTab, invAdj, invQc, invTransferModal, runSlotSuggest, invCountSubmit, invCreatePo });
@@ -145,7 +145,7 @@ async function render() {
       <td class="r">ROP ${num(d.rop)}<small>SS ${num(d.safety)} · EOQ ${num(d.eoq)}</small></td>
       <td class="r"><b>${d.doc} ngày</b><small>Lead ${d.lead_days} ngày</small></td>
       <td><span class="tag ${aCls[d.alert]}">${esc(d.alert_lbl)}</span>${d.cap_note ? `<small>${esc(d.cap_note)}</small>` : ""}</td>
-      <td class="r">${d.rec_qty > 0 && can("po.create") ? `<button class="btn sm" onclick="invCreatePo(${d.product_id}, ${d.rec_qty}, '${esc(d.sku)}')">Đặt bổ sung ${num(d.rec_qty)}</button>` : (d.rec_qty > 0 ? `<b>+${num(d.rec_qty)}</b>` : "-")}</td></tr>`).join("");
+      <td class="r">${d.rec_qty > 0 && can("po.reorder") ? `<button class="btn sm" onclick="invCreatePo(${d.product_id}, ${d.rec_qty}, '${esc(d.sku)}')">Đặt bổ sung ${num(d.rec_qty)}</button>` : (d.rec_qty > 0 ? `<b>+${num(d.rec_qty)}</b>` : "-")}</td></tr>`).join("");
     bodyHtml = `<div class="callout info"><b>Phương pháp:</b> Phân loại Syntetos-Boylan (ADI / CV²), so sánh mô hình ứng viên với Baseline Naive (không thắng Naive thì dùng Naive), tính ROP = d×L + SS, chặn lượng đặt Q bởi sức chứa trống và hạn sử dụng.</div>
       <div class="card"><h2>Dự báo nhu cầu, Nguy cơ thiếu hàng & Đề xuất bổ sung (PO)</h2>
         ${table(["SKU / Phân loại", "Dự báo & Mô hình", "Tồn / IP*", "ROP / SS*", "DOC*", "Cảnh báo", "Đề xuất đặt"], rowsHtml)}</div>`;
@@ -165,10 +165,10 @@ async function render() {
           act += `<button class="btn sm" onclick="invCountSubmit(${c.id}, ${c.q_system})">${c.status === "recount" ? "Đếm lại (Recount)" : "Nhập số thực tế"}</button>`;
         }
         if (c.status === "pending_approve" || c.status === "recount") {
-          act += ` <button class="btn sm ok" onclick="run(() => api('/storage/counts/${c.id}/approve', 'POST', {action:'approve'}), 'Đã duyệt điều chỉnh & mở khóa vị trí')">Duyệt</button>`;
+          act += ` <button class="btn sm ok" ${can("inv.approve") ? "" : "disabled title='Chỉ Quản lý kho duyệt'"} onclick="run(() => api('/storage/counts/${c.id}/approve', 'POST', {action:'approve'}), 'Đã duyệt điều chỉnh & mở khóa vị trí')">Duyệt</button>`;
         }
         if (c.status !== "approved" && c.status !== "rejected") {
-          act += ` <button class="btn sm ghost" onclick="run(() => api('/storage/counts/${c.id}/approve', 'POST', {action:'reject'}), 'Đã hủy đợt kiểm kê')">Hủy</button>`;
+          act += ` <button class="btn sm ghost" ${can("inv.approve") ? "" : "disabled"} onclick="run(() => api('/storage/counts/${c.id}/approve', 'POST', {action:'reject'}), 'Đã hủy đợt kiểm kê')">Hủy</button>`;
         }
       }
       return `<tr><td><b>#${c.id}</b> · ${esc(c.sku)} (${esc(c.batch_no)})<small>${loc(c.zone, c.bin)} · ${dmyt(c.created_at)}</small></td>

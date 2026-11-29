@@ -402,7 +402,6 @@ async function render() {
         if (o.plan_status === "draft") {
           acts += ` <button class="btn sm" ${o.ai_issues.length ? "disabled title='Cần bổ sung ASN/UOM trước'" : ""} onclick="run(() => api('/pos/${o.id}/validate', 'POST'), 'Đã khóa chứng từ — Sẵn sàng xếp lịch')">Xác nhận PO hợp lệ</button>`;
         }
-        acts += ` <button class="btn sm ok" onclick="poRecv(${o.id})">Nhận nhanh</button>`;
       } else if (o.rejections && o.rejections.length) {
         acts = `<button class="btn sm ghost" onclick="poPrintReject(${o.rejections[0].id})">In biên bản ${esc(o.rejections[0].rej_no)}</button>`;
       }
@@ -456,7 +455,7 @@ async function render() {
         <td class="r"><div class="tools" style="justify-content:flex-end">
           <button class="btn sm ghost" onclick="poPrint(${o.id})">In phiếu & Tem</button>
           ${can("po.receive") && o.plan_status !== "arrived" ? `<button class="btn sm" onclick="poArrive(${o.id})">Cấp thẻ cổng</button>` : ""}
-          ${can("po.receive") ? `<button class="btn sm ok" onclick="poRecv(${o.id})">Nhận vào kho</button>
+          ${can("po.receive") && o.plan_status === "arrived" ? `<button class="btn sm ok" onclick="poRecv(${o.id})">Nhận vào kho</button>
             <button class="btn sm red" onclick="poRejectModal(${o.id})">Từ chối tại Dock</button>` : ""}
         </div></td></tr>`;
     }).join("");

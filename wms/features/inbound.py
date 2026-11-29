@@ -236,6 +236,17 @@ def api_po_rejections():
     return jsonify(items)
 
 
+@bp.post("/api/pos/reorder")
+def api_po_reorder():
+    """Đặt bổ sung theo gợi ý ROP (tài liệu Lưu kho CV2): chỉ Quản lý kho được duyệt, dùng chung luật create_po."""
+    d = body()
+    try:
+        pid, qty = as_int(d.get("product_id"), "Sản phẩm"), as_int(d.get("qty") or 0, "Số lượng")
+    except ValueError as e:
+        return bad(str(e))
+    return run(lambda con: {"po_no": create_po(con, pid, qty, text(d.get("eta")) or day(2), {})})
+
+
 @bp.post("/api/pos")
 def api_po_add():
     """Tạo PO mới, tự đánh số PO-xxx và gắn cờ ưu tiên; ngày đến mặc định là ngày mai.
