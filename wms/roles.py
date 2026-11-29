@@ -38,7 +38,7 @@ PERMS = {
 PUBLIC = {"GET /api/me", "POST /api/login", "POST /api/logout"}   # API không cần đăng nhập
 ANY = {"POST /api/password"}   # API chỉ cần đăng nhập, role nào cũng được
 # API cho máy gửi dữ liệu vào (simulator, cảm biến ESP32): không đăng nhập, kiểm header X-Ingest-Key = INGEST_KEY trong .env.
-# .env chưa đặt INGEST_KEY thì các API này bị tắt (503), để bản chạy thật mở ra Internet không bị ai bơm số giả.
+# .env chưa đặt INGEST_KEY thì các API này bị tắt (403), để bản chạy thật mở ra Internet không bị ai bơm số giả.
 KEYED = {"POST /api/ingest/sensor"}
 _BY_API = {a: p for p, (_, _, apis) in PERMS.items() for a in apis}
 

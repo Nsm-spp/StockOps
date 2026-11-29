@@ -31,7 +31,7 @@ Khi bật đẩy tự động hoặc bấm **Gửi ngay 1 nhịp**, simulator g�
 - **Method & Path:** `POST {STOCKOPS_URL}/api/ingest/sensor`
 - **Headers:** `Content-Type: application/json`, `X-Ingest-Key: <INGEST_KEY>`
 - **StockOps trả lời:** `200` đã ghi nhiệt độ, độ ẩm mới nhất của từng khu vào `zones` (cảnh báo nhiệt độ tự bật/tắt theo số mới);
-  `401` sai hoặc thiếu khóa; `503` máy chủ chưa đặt `INGEST_KEY` (cổng đang tắt); `400` dữ liệu sai (khu lạ, thiếu `temp`/`hum`,
+  `401` sai hoặc thiếu khóa; `403` máy chủ chưa đặt `INGEST_KEY` (cổng đang tắt); `400` dữ liệu sai (khu lạ, thiếu `temp`/`hum`,
   không phải số, ngoài khoảng đo, quá 500 bản ghi) hoặc là dữ liệu lịch sử (`source` kết thúc bằng `backfill`: bản hiện tại chưa lưu lịch sử).
   Một lô có 1 bản ghi sai thì cả lô bị từ chối. Cũng nhận 1 bản ghi lẻ `{zone, temp, hum}` (cho ESP32).
 - **Body:**

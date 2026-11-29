@@ -59,7 +59,7 @@ class TestIngest(unittest.TestCase):
         os.environ.pop("INGEST_KEY")
         before = self.zone()
         r = self.post({"source": "temp_sim", "readings": [one(temp=12.0)]}, key="")
-        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.status_code, 403)
         self.assertEqual(self.zone(), before)
 
     def test_sai_hoac_thieu_khoa(self):

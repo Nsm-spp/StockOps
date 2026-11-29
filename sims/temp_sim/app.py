@@ -198,6 +198,8 @@ def create_app(start_worker=True, tick_sec=1.0):
 
 
 if __name__ == "__main__":
+    import sys
+    sys.stdout.reconfigure(encoding="utf-8")   # chạy không có cửa sổ console (Task Scheduler, run_all) thì Windows mặc định cp1252, in tiếng Việt sẽ lỗi
     port = int(os.getenv("TEMP_SIM_PORT", "5101"))
     # Mặc định chỉ mở trên máy này: /api/sim/target không cần đăng nhập mà đổi được địa chỉ đích,
     # mở ra Wi-Fi thì người khác đổi đích sang máy họ là lấy được INGEST_KEY.

@@ -2,7 +2,7 @@
 
 Mọi request tới /api/ đều đi qua guard(): chưa đăng nhập -> 401, sai quyền -> 403,
 API chưa khai báo trong wms/roles.py -> 403 (mặc định là chặn).
-API cho máy gửi dữ liệu (roles.KEYED) không dùng đăng nhập: sai khóa X-Ingest-Key -> 401, chưa đặt INGEST_KEY -> 503.
+API cho máy gửi dữ liệu (roles.KEYED) không dùng đăng nhập: sai khóa X-Ingest-Key -> 401, chưa đặt INGEST_KEY -> 403 (cổng tắt).
 Phiên đăng nhập nằm trong cookie có chữ ký của Flask (trình duyệt không sửa được, JS không đọc được).
 """
 import hashlib
@@ -86,7 +86,7 @@ def guard():
     if key in KEYED:   # máy gửi dữ liệu: so khóa, không cần đăng nhập
         need = os.getenv("INGEST_KEY", "")
         if not need:
-            return bad("Cổng nhận dữ liệu đang tắt: máy chủ chưa đặt INGEST_KEY trong .env", 503)
+            return bad("Cổng nhận dữ liệu đang tắt: máy chủ chưa đặt INGEST_KEY trong .env", 403)
         if not hmac.compare_digest(request.headers.get("X-Ingest-Key", "").encode(), need.encode()):
             return bad("Sai hoặc thiếu khóa X-Ingest-Key", 401)
         return None
