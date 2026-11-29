@@ -12,11 +12,11 @@ from flask import Flask
 
 from .db import ROOT
 from .features import (alerts, analytics, auth, chat, collab, dashboard, inbound, ingest, inventory,
-                       layout, picking, products, shipping)
+                       layout, picking, products, shipping, vision)
 from .seed import init_db
 
 # Mỗi phần tử là 1 nhóm chức năng (1 Blueprint)
-FEATURES = [dashboard, products, inbound, layout, inventory, picking, shipping, analytics, collab, auth, chat, alerts, ingest]
+FEATURES = [dashboard, products, inbound, layout, inventory, picking, shipping, analytics, collab, auth, chat, alerts, ingest, vision]
 
 
 KEY_FILE = ROOT / ".secret_key"   # khóa ký cookie, tự tạo lần chạy đầu, không đưa lên git

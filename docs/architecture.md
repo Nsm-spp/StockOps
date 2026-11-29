@@ -9,12 +9,12 @@ Phần lớn tài liệu này là **kế hoạch**. Bảng dưới là những g
 | Phần | Đang có | Chưa có |
 |---|---|---|
 | WMS | PO → nhận hàng thành lô → đơn bán → soạn FEFO → xuất → giao; cảnh báo, KPI, gợi ý đặt hàng. Quy trình vận hành (ADR-023): kế hoạch nhập ASN/Dock/thẻ cổng, kiểm nhiệt độ và từ chối tại Dock, cách ly QC, kiểm kê theo rủi ro, điều chuyển 2 đầu, đối chiếu 3 chiều theo % HSD kênh, ghép chuyến LIFO, quét mã lên xe, đọc file Excel PO/SO; chat nội bộ + nhật ký thao tác | Mã QR in thật, nhiệt độ thùng xe từ cảm biến |
-| Quyền | Đăng nhập, 5 role, 20 quyền trong `wms/roles.py`; `guard()` chặn mặc định; nhật ký lọc theo `AUDIT_PERM` | — |
-| Giao diện | 9 trang JS thuần trong `static/` (thêm Phối hợp), menu dọc bên trái, cảnh báo nổi (admin, lưu kho), kho 3D chữ U | `web/` (Next.js, tùy chọn) |
+| Quyền | Đăng nhập, 5 role, 21 quyền trong `wms/roles.py`; `guard()` chặn mặc định; nhật ký lọc theo `AUDIT_PERM` | — |
+| Giao diện | 10 trang JS thuần trong `static/` (gồm Quét ảnh SKU, Phối hợp), menu dọc bên trái, cảnh báo nổi (admin, lưu kho), kho 3D chữ U | `web/` (Next.js, tùy chọn) |
 | Kvis | Tự gọi 8 tool đọc số liệu theo quyền người hỏi (`wms/ai/agent.py`, `tools.py`), lui về ảnh chụp số liệu khi model không gọi được tool (ADR-022) | RAG, đề xuất hành động (nhánh A) |
-| Dữ liệu ngoài | `temp_sim` (:5101); cổng `POST /api/ingest/sensor` bản tối thiểu: chỉ ghi nhiệt độ, độ ẩm hiện tại vào `zones` | Bảng lịch sử `sensor_readings`, `store_sim`, `ml/` (nhánh B) |
+| Dữ liệu ngoài | `temp_sim` (:5101); cổng `POST /api/ingest/sensor` bản tối thiểu: chỉ ghi nhiệt độ, độ ẩm hiện tại vào `zones`; dự báo sắp vượt ngưỡng (ADR-021); quét ảnh nhận diện SKU qua `VISION_MODEL` | Bảng lịch sử `sensor_readings`, `store_sim`, `ml/` (nhánh B) |
 | Database | SQLite WAL, migration 001–012, `lock()` chống ghi đè; dữ liệu mẫu ở `data/*.csv` (ADR-016) | Bảng time-series |
-| Test | 197 test, gồm luật lõi (`tests/test_core.py`), agent với LLM giả, số migration liền mạch (`tests/test_migrate.py`), quy trình vận hành (`tests/test_workflows.py`); bộ chấm 20 câu bằng LLM thật (`scripts/eval_agent.py`) | Bộ chấm RAG |
+| Test | 211 test, gồm luật lõi (`tests/test_core.py`), agent với LLM giả, số migration liền mạch (`tests/test_migrate.py`), quy trình vận hành (`tests/test_workflows.py`); bộ chấm 20 câu bằng LLM thật (`scripts/eval_agent.py`) | Bộ chấm RAG |
 
 Thứ tự đã chốt: **nhánh A** (Kvis agent, Phase 5–7, spec `docs/superpowers/specs/2026-11-26-kvis-agent-design.md`) làm trước, **nhánh B** (dữ liệu mô phỏng → ML, Phase 1–4) làm sau. Phần 0 và A1 của spec đã xong code; bước tiếp theo là A2 (RAG) và A3 (đề xuất).
 
@@ -228,6 +228,7 @@ StockOps/
 ### Rủi ro nhiệt độ: luật + ngoại suy xu hướng (chưa cần ML)
 - **Role:** "Kho mát đang tăng 0.2°C/phút, dự kiến vượt 8°C sau ~12 phút" = hồi quy tuyến tính trên 30 phút gần nhất + z-score trượt để phát hiện bất thường.
 - **Why now:** đơn giản, giải thích được, hữu ích ngay. Isolation Forest để sau.
+- **Đang có (2026-11-29, ADR-021):** dùng tốc độ °C/phút cảm biến gửi kèm; StockOps tự tính số phút tới ngưỡng `tmin/tmax` (`core.soon`) và báo "sắp vượt" khi ≤ 15 phút. Hồi quy trên lịch sử phía máy chủ làm khi có bảng `sensor_readings`.
 
 ### Agent "Kvis": 1 LLM + tool calling, tự viết vòng lặp (~100 dòng)
 - **Role:** "AI tổng quản". Các "AI con" (dự báo, cảnh báo, tồn kho, tài liệu) là **tool** — hàm Python xác định, không phải LLM riêng.
@@ -403,7 +404,14 @@ StockOps/
 - **Choice:** `roles.KEYED` liệt kê API cho máy gửi dữ liệu; `guard()` so header `X-Ingest-Key` với `INGEST_KEY` (`hmac.compare_digest`), không dùng phiên đăng nhập. `INGEST_KEY` trống thì trả 403 (không dùng 5xx: `tests/test_json.py` coi 5xx là máy chủ lỗi). `POST /api/ingest/sensor` gọi `core.set_climate()` trong `core.run()`: lấy bản ghi cuối của mỗi khu, ghi `zones.temp/hum`; 1 bản ghi sai thì cả lô bị từ chối; dữ liệu `backfill` bị từ chối.
 - **Why:** bản chạy thật mở ra Internet (ADR-018) và `.env` mặc định của simulator trỏ vào `localhost:5000`; "khóa trống thì cho qua" sẽ để bất kỳ ai ghi nhiệt độ giả. Kiểm ở `guard()` giữ đúng quy tắc "mọi chốt chặn nằm một chỗ", và `store_sim` gọi `/api/orders` bằng khóa sau này dùng lại được (ADR-014). Chỉ ghi `zones` nên không cần migration, tránh tranh số `010` với nhánh `kvis-a1` chưa gộp; luồng cảnh báo có sẵn (`get_alerts`, `/api/alerts`, thông báo nổi) chạy ngay.
 - **Tradeoff:** chưa có lịch sử để vẽ biểu đồ hay train ML; giờ trong `ts` của simulator (chạy x60) chưa dùng tới; 1 khóa chung cho mọi nguồn.
-- **Revisit when:** gộp xong `kvis-a1` (thêm migration `011` cho `sensor_readings`, nhận cả backfill), hoặc có ≥ 2 nguồn cần khóa riêng.
+- **Revisit when:** gộp xong `kvis-a1` (thêm migration cho `sensor_readings` bằng số kế tiếp còn trống, nhận cả backfill), hoặc có ≥ 2 nguồn cần khóa riêng.
+
+### ADR-021: Dự báo sớm nhiệt độ bằng tốc độ cảm biến gửi, giữ trong bộ nhớ
+- **Choice:** ingest nhận thêm `rate_c_per_min` (tùy chọn); `core.TREND` giữ tốc độ + lúc nhận của lần gửi gần nhất mỗi khu. `core.soon()` tính số phút tới ngưỡng bằng `tmin/tmax` của StockOps (không dùng ETA cảm biến tự tính); khu còn trong ngưỡng mà ≤ 15 phút nữa sẽ ra khỏi ngưỡng thì `get_alerts()` thêm cảnh báo `soon:<khu>` mức cao (nổi màu vàng). Tốc độ < 0,02°C/phút coi như đứng yên; quá 60 giây không nhận số mới thì bỏ dự báo. Giao diện hỏi `/api/alerts` mỗi 3 giây; cảnh báo phải mất quá 60 giây rồi quay lại mới nổi lại.
+- **Why:** chủ dự án cần biết trước khi hàng lạnh bị hỏng, không đợi vượt ngưỡng. temp_sim đã tự tính tốc độ mỗi giây (hồi quy trên 10 phút mô phỏng gần nhất; bản đầu dùng 30 điểm, ở x60 là 30 phút nên khi vừa hỏng máy nén chỉ báo khoảng 1/3 tốc độ thật và cảnh báo đến muộn); bảng lịch sử để máy chủ tự hồi quy phải chờ migration mới (sau `kvis-a1`). Khoảng đệm 60 giây tránh nổi liên tục khi số dao động quanh mốc.
+- **Tradeoff:** mất dự báo khi khởi động lại (có lại sau 1 giây nếu cảm biến còn gửi); mỗi tiến trình giữ bản riêng (đúng với waitress 1 tiến trình, ADR-017; gunicorn nhiều worker sẽ lệch nhau); cảm biến không tự tính tốc độ (ESP32 đơn giản) thì không có dự báo; "phút" là phút theo đồng hồ cảm biến (simulator x60 thì nhanh gấp 60 lần ngoài đời).
+- **Revisit when:** có bảng `sensor_readings` (máy chủ tự tính tốc độ từ lịch sử, bỏ `TREND`), hoặc chạy nhiều tiến trình app.
+
 ### ADR-022: Tool của Kvis lọc theo quyền role của người hỏi
 - **Choice:** mỗi tool trong `wms/ai/tools.py` khai 1 quyền của `PERMS`. `specs(role)` chỉ đưa cho LLM các tool role đó có quyền; `call()` kiểm lại quyền lần nữa (LLM có thể bịa tên tool) và trả `{"error": "Không có quyền: ..."}`. Lời dặn hệ thống liệt kê các nhóm dữ liệu role đó không được xem, để Kvis trả lời "không có quyền" thay vì "không tra được". Sau này nút xác nhận đề xuất (A3) dùng quyền của người bấm.
 - **Why:** nếu không, Kvis thành đường vòng qua phân quyền: role `picking` không có `po.view` vẫn hỏi chat ra danh sách PO. Kiểm ở backend theo đúng `PERMS` nên khớp với những gì trang web cho xem.
@@ -425,7 +433,7 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | Phase | Nội dung | Tiêu chí xong |
 |---|---|---|
 | **0. Dọn nền** (1–2 buổi) · ✅ xong | Bật WAL + `busy_timeout` trong `db()`; viết `migrate.py`, chuyển SCHEMA hiện tại thành `001_base.sql` (xử lý bảng `icons`); `.env` + python-dotenv; `FLASK_DEBUG` từ env; pin `requirements.txt`; test cho `do_pick` (đủ hàng, chia lô, thiếu hàng) nằm trong `tests/test_core.py` | test xanh; xóa wms.db chạy lại vẫn ra đúng dữ liệu mẫu |
-| **1. Ingest + bảng time-series** (1 buổi) · nhánh B | Migration số tiếp theo sau `010_ai.sql` của nhánh A (vd `011_timeseries.sql`): `stores`, `sensor_readings`, `store_traffic`, `store_sales` (index theo `(key, ts)`); `features/ingest.py` nhận đơn lẻ + theo lô; ingest sensor cập nhật luôn `zones.temp/hum` để `get_alerts()` cũ chạy không cần sửa | `curl` POST 1 reading 10°C vào CHL → Dashboard hiện cảnh báo |
+| **1. Ingest + bảng time-series** (1 buổi) · nhánh B | Migration số kế tiếp còn trống lúc gộp (2026-11-29: `010_ai`, `011_ops_workflows`, `012_dock_reject` đã có chủ ở nhánh `tich-hop-pr`, nên dự kiến `013_timeseries.sql`; test `test_so_migration_lien_mach` ở nhánh đó bắt số trùng/nhảy cóc): `stores`, `sensor_readings`, `store_traffic`, `store_sales` (index theo `(key, ts)`); `features/ingest.py` nhận đơn lẻ + theo lô; ingest sensor cập nhật luôn `zones.temp/hum` để `get_alerts()` cũ chạy không cần sửa | `curl` POST 1 reading 10°C vào CHL → Dashboard hiện cảnh báo |
 | **2. temp_sim** (2 buổi) · nhánh B | `sims/common/clock.py`, `client.py`; app 5101 với thanh trượt + nút sự cố; trang "Giám sát nhiệt độ" trong StockOps vẽ biểu đồ 1 giờ gần nhất (polling) | Bấm "hỏng máy nén" → trong ≤ 10s StockOps hiện cảnh báo |
 | **3. store_sim** (2–3 buổi) · nhánh B | App 5102: cửa hàng, lượt khách, bán lẻ, tự đặt SO; `scripts/backfill.py --days 180` | Có ≥ 180 ngày `store_sales`; chạy live x60 trong 10 phút sinh ra SO mới trong trang Soạn hàng |
 | **4. ML** (3–4 buổi) · nhánh B | `ml/features.py`; baseline; train demand + traffic; `evaluate.py` in MAE/WAPE so với baseline; `features/ml.py`; biểu đồ dự báo vs thực tế; gợi ý đặt hàng dùng dự báo (ROP = nhu cầu dự báo trong lead time + safety stock) thay cho `safety*2 - av` | Model thắng baseline trên 28 ngày cuối; API trả dự báo 7 ngày |
@@ -495,6 +503,7 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | 2026-11-29 | Menu dọc bên trái, cảnh báo nổi cho admin và lưu kho | Spec `docs/superpowers/specs/2026-11-29-menu-trai-canh-bao-noi-design.md`; thanh bên chia nhóm (`GROUPS` trong `app.js`); `core.get_alerts()` thêm `key`; `GET /api/alerts` quyền `alert.view`; `static/js/alerts.js` hỏi mỗi 5 giây, cảnh báo mức cao nổi 8 giây rồi vào thanh bên, hết lỗi thì tự mất; `tests/test_alerts.py` |
 | 2026-11-29 | Cổng ingest bản tối thiểu, nối `temp_sim` | ADR-020; `roles.KEYED`, `guard()` kiểm `X-Ingest-Key`; `core.set_climate()`; `features/ingest.py`; `tests/test_ingest.py` |
 | 2026-11-27 | Kvis A1: agent tự gọi tool đọc dữ liệu | ADR-022 (số gốc trên nhánh là ADR-017, đổi khi gộp vì main đã dùng 017–020 và nhánh du-bao-som giữ 021); `wms/ai/tools.py` (8 tool chỉ đọc, lọc theo quyền role), `agent.py` (tối đa 5 bước, ghi `chat_logs`, không giữ khóa DB khi chờ LLM, lui về snapshot khi model không gọi được tool), `llm.chat` trả `tool_calls` + `NoTools`; migration `010_ai.sql`; dòng "Đã tra" trong chat; `scripts/eval_agent.py` + 20 câu. Chấm thật 5 câu: nemotron-3-nano-omni-30b-a3b-reasoning:free 5/5 (chọn làm mặc định), gemma-4-31b-it:free bị 429 chưa đo; còn 15 câu chạy tiếp bằng `--resume`. Dọn nợ: mọi khối ghi gọi `lock(con)` (`tests/test_rules.py`), model mặc định cố định thay `openrouter/free`. **Thứ tự gộp nhánh:** gộp `csv-data` (`009_fmcg.sql`) vào main TRƯỚC `kvis-a1` (`010_ai.sql`): `migrate()` bỏ qua mọi file có số ≤ `user_version`, nên database nào đã chạy 010 khi chưa có 009 sẽ không bao giờ chạy 009 nữa và phải reset |
+| 2026-11-29 | Dự báo sớm nhiệt độ | ADR-021; `core.TREND`, `core.soon()`, cảnh báo `soon:<khu>` nổi màu vàng; `/api/alerts` hỏi mỗi 3 giây; nổi lại sau khi mất > 60 giây |
 | 2026-11-29 | Gộp PR #2 (kvis-a1) và PR #1 (quy trình vận hành) vào nhánh `tich-hop-pr` | ADR-023; migration `011_ops_workflows`, `012_dock_reject`; `wms/xlsx.py`, `storage_ai.py`, `outbound_ai.py`, `features/collab.py`, trang Phối hợp; `data/customers.csv` + cột mới ở `sos`, `pos`, `vehicles`; `tests/test_workflows.py` viết lại không phụ thuộc dữ liệu mẫu; `test_so_migration_lien_mach` |
 
 ---

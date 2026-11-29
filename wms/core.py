@@ -4,6 +4,7 @@
 nhờ vậy quy tắc (vd không cho tồn âm) nằm 1 chỗ duy nhất.
 """
 import sqlite3
+import time
 from datetime import date
 
 from flask import g, has_request_context
@@ -311,9 +312,17 @@ def reorder(con):
     return out
 
 
+# Dự báo sớm nhiệt độ: tốc độ thay đổi (°C/phút) cảm biến gửi lần gần nhất, theo khu: {khu: (tốc độ, lúc nhận)}.
+# Chỉ giữ trong bộ nhớ vì chưa có bảng lịch sử; máy chủ khởi động lại thì có lại ở lần gửi kế tiếp (ADR-021).
+TREND = {}
+SOON = 15    # dự kiến ra khỏi ngưỡng trong <= 15 phút thì báo "sắp vượt"
+FRESH = 60   # quá 60 giây không nhận số mới (simulator, cảm biến đã tắt) thì bỏ dự báo
+
+
 def set_climate(con, reads):
     """Ghi nhiệt độ, độ ẩm mới nhất của từng khu do cảm biến gửi về (cổng ingest, simulator temp_sim).
-    reads: [{zone, temp, hum, ...}], nhiều bản ghi cùng 1 khu thì lấy bản ghi đứng sau cùng.
+    reads: [{zone, temp, hum, rate_c_per_min?, ...}], nhiều bản ghi cùng 1 khu thì lấy bản ghi đứng sau cùng.
+    rate_c_per_min (tùy chọn): tốc độ tăng/giảm cảm biến tự tính, dùng cho dự báo sớm (soon()).
     1 bản ghi sai -> ValueError và không ghi gì (gọi trong core.run). Cảnh báo nhiệt độ tự bật/tắt
     theo số mới vì get_alerts() so zones.temp với tmin..tmax."""
     codes = {r["code"] for r in rows(con, "SELECT code FROM zones")}
@@ -329,9 +338,30 @@ def set_climate(con, reads):
             raise ValueError(f"Bản ghi {i}: thiếu temp/hum hoặc không phải số")
         if not (-60 <= t <= 80 and 0 <= h <= 100):   # NaN cũng rơi vào đây
             raise ValueError(f"Bản ghi {i}: temp {t} / hum {h} nằm ngoài khoảng cảm biến đo được")
-        last[z] = (round(t, 1), round(h, 1))
-    for z, (t, h) in last.items():
+        rate = r.get("rate_c_per_min")
+        if rate is not None and not (type(rate) in (int, float) and -50 <= rate <= 50):   # chữ, True/False, NaN, vô cực
+            raise ValueError(f"Bản ghi {i}: rate_c_per_min {rate!r} không phải số °C/phút hợp lệ")
+        last[z] = (round(t, 1), round(h, 1), rate)
+    now = time.monotonic()
+    for z, (t, h, rate) in last.items():
         con.execute("UPDATE zones SET temp=?, hum=? WHERE code=?", (t, h, z))
+        if rate is None:
+            TREND.pop(z, None)   # lần này cảm biến không gửi tốc độ -> không còn dự báo
+        else:
+            TREND[z] = (rate, now)
+
+
+def soon(z):
+    """Dự báo khu z sắp ra khỏi ngưỡng: (số phút, ngưỡng sắp chạm, tốc độ) hoặc None.
+    Phút tính theo đồng hồ của cảm biến (simulator chạy x60 thì 1 phút ở đây = 1 giây ngoài đời).
+    Dùng ngưỡng tmin/tmax của StockOps, không dùng ETA cảm biến tự tính, để ngưỡng chỉ nằm 1 chỗ."""
+    tr = TREND.get(z["code"])
+    if not tr or time.monotonic() - tr[1] > FRESH or abs(tr[0]) < 0.02:   # < 0.02°C/phút coi như đứng yên
+        return None
+    rate = tr[0]
+    edge = z["tmax"] if rate > 0 else z["tmin"]
+    eta = (edge - z["temp"]) / rate
+    return (eta, edge, rate) if 0 <= eta <= SOON else None
 
 
 def get_alerts(con):
@@ -343,6 +373,12 @@ def get_alerts(con):
         if not z["tmin"] <= z["temp"] <= z["tmax"]:
             out.append({"key": f"temp:{z['code']}", "kind": "temp", "level": "high",
                         "msg": f"{z['name']} đang {z['temp']}°C, ngoài ngưỡng {z['tmin']:g}..{z['tmax']:g}°C"})
+        elif s := soon(z):
+            eta, edge, rate = s
+            up = rate > 0
+            out.append({"key": f"soon:{z['code']}", "kind": "soon", "level": "high",
+                        "msg": f"{z['name']} đang {z['temp']}°C, {'tăng' if up else 'giảm'} {round(abs(rate), 2):g}°C/phút, "
+                               f"dự kiến {'vượt' if up else 'xuống dưới'} {edge:g}°C sau ~{max(1, round(eta))} phút"})
         if z["pct"] >= 85:
             out.append({"key": f"cap:{z['code']}", "kind": "cap", "level": "med", "msg": f"{z['name']} đã lấp đầy {z['pct']:.0f}%"})
     for b in rows(con, """SELECT b.*, p.sku FROM batches b JOIN products p ON p.id=b.product_id

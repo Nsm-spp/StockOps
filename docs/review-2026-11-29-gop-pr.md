@@ -1,6 +1,6 @@
 # Báo cáo gộp 2 pull request (29/11/2026)
 
-Nhánh tích hợp: `tich-hop-pr` (worktree `.worktrees/tich-hop-pr`), tách từ `main` 0d529b8.
+Nhánh tích hợp: `tich-hop-pr` (worktree `.worktrees/tich-hop-pr`), tách từ `main` 0d529b8, sau đó kéo thêm `main` f1afa97 (vision, dự báo sớm) vào.
 Chưa gộp vào `main`, chưa push, chưa đóng/merge PR nào trên GitHub.
 
 | PR | Nhánh | Tác giả | Kết quả |
@@ -60,17 +60,24 @@ Chưa gộp vào `main`, chưa push, chưa đóng/merge PR nào trên GitHub.
 - **Thiếu số liệu thật:** cân nặng, dễ vỡ, lead time của 35 SKU đang để mặc định (10 kg, 0, 2 ngày). Muốn xếp tải LIFO và ROP có nghĩa thì cần thêm 3 cột này vào `data/products.csv`.
 - **Duyệt kiểm kê:** `approval_level` (Tổ trưởng / Quản lý / Giám đốc) chỉ là gợi ý. Ai có `inv.adjust` cũng duyệt được.
 
-## 3. Kiểm tra
+## 3. Kéo `main` mới vào nhánh (vision + dự báo sớm)
 
-- Toàn bộ test: `PYTHONUTF8=1 python -m unittest discover tests`: **197/197 xanh** (trước khi gộp: 186).
+Trong lúc gộp PR, `main` có thêm 7 commit từ phiên khác: quét ảnh nhận diện SKU (vision) và dự báo sớm nhiệt độ (ADR-021). Tôi kéo `main` vào `tich-hop-pr` để nhánh gộp thẳng (fast-forward) được:
+- `llm.chat()`: PR #2 cho hàm trả về dict có `tool_calls`, vision thì thêm tham số `model=` nhưng vẫn trả về tuple. Gộp thành 1 hàm `chat(msgs, tools=None, ..., model=None)` trả về dict; sửa `features/vision.py` và mock trong `tests/test_vision.py` theo.
+- Model mặc định giữ `nemotron-3-nano-omni` (Kvis đã chấm). `VISION_MODEL` vẫn dùng cho ảnh.
+- Trang Nhập hàng: PR #1 viết lại cả trang, vision thêm nút "Quét nhãn / Phiếu nhập (CV)" vào trang cũ. Đã ghép nút quét vào trang mới: nhận diện xong thì mở form nhận hàng (điền sẵn số lô, hạn dùng, số lượng) hoặc form tạo PO.
+- Menu: trang Quét ảnh SKU nằm ở nhóm "Nhập và lưu kho", trang Phối hợp ở nhóm "Phối hợp". `docs/roles.md` tạo lại bảng quyền (21 quyền).
+
+## 4. Kiểm tra
+
+- Toàn bộ test: `PYTHONUTF8=1 python -m unittest discover tests`: **211/211 xanh** sau khi kéo `main` mới (197/197 trước khi kéo; nhánh `main` lúc bắt đầu có 186).
 - Chạy thử giao diện ở cổng 5011 với database riêng của worktree, tài khoản admin: 9 trang và 12 tab con đều hiện, không có lỗi JS. Chưa bấm hết các nút của từng luồng.
 - `tests/test_workflows.py` của PR (6 test, phụ thuộc dữ liệu mẫu cũ như PO-001, SO-011) được viết lại thành 10 test tự dựng dữ liệu, gồm test cho các lỗi 6, 7, 8, 9, 10, 11 ở trên.
 - 3 test cũ của main sửa theo thay đổi của PR: `test_layout` (bảng xe có thêm cột), `test_tools` (câu mô tả quyền `po.view` đổi), `test_core` (Tổng quan chỉ hiện 1 gợi ý đặt hàng mỗi role, xếp SKU thiếu nặng nhất trước).
 - Cú pháp mọi file JS (`node --check`) không lỗi.
 
-## 4. Việc tiếp theo
+## 5. Việc tiếp theo
 
 1. Chạy thử giao diện ở dev (cổng 5001): `python database.py reset` trong worktree, đăng nhập từng role, đi hết 3 luồng.
 2. Gộp `tich-hop-pr` vào `main` (fast-forward), push. Đóng 2 PR trên GitHub kèm link commit gộp, và báo Nsm-spp những chỗ đã sửa.
 3. Deploy: `capnhat.bat` ở `E:\StockOps-live`. Migration 010, 011, 012 sẽ chạy lên `wms.db` thật (có sao lưu tự động). Database đang chạy không có `data/customers.csv` nên danh mục khách trống: nạp bằng tay hoặc khách mới tự lấy kênh "tạp hóa".
-4. Khi gộp `du-bao-som`: ADR-021 giữ nguyên; có thể xung đột nhẹ ở `get_alerts`, `alerts.js`.

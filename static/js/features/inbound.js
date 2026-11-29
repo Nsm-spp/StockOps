@@ -1,5 +1,6 @@
 // Feature: Nhập hàng (Nhóm 1 Inbound: CV1–CV4) — PO/ASN, Time-slot & Dock N1–N4, Mặt bằng/QC, Tem nhãn FEFO & Nhận kho.
 import { api, can, table, form, kpi, hbar, capCls, openModal, closeModal, dmy, dmyt, num, esc, STORE, toast } from "../core.js";
+import { openScanModal } from "./vision.js";
 
 let pos = [];
 let rejs = [];
@@ -144,9 +145,10 @@ async function poSaveParsed() {
 }
 
 // Modal Tạo PO 2 chế độ: Nhập tay & Upload file Excel (.xlsx) / CSV (bóc tách tự động)
-async function poAdd(mode = "manual") {
+// pre: điền sẵn khi mở từ quét nhãn (CV): {pid, qty}
+async function poAdd(mode = "manual", pre = {}) {
   if (!prods.length) prods = await api("/products");
-  const pOpts = prods.map((p) => `<option value="${p.id}">${esc(p.sku)} · ${esc(p.name)} (${STORE[p.storage]})</option>`).join("");
+  const pOpts = prods.map((p) => `<option value="${p.id}"${p.id === pre.pid ? " selected" : ""}>${esc(p.sku)} · ${esc(p.name)} (${STORE[p.storage]})</option>`).join("");
   const d1 = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 
   openModal(`<h2>Tạo đơn mua hàng (PO) — Nhập tay hoặc Upload Excel</h2>
@@ -156,7 +158,7 @@ async function poAdd(mode = "manual") {
     </div>
     ${mode === "manual" ? `<form id="poManF">
       <label>Sản phẩm<select name="product_id">${pOpts}</select></label>
-      <label>Số lượng đặt (thùng)<input name="qty" type="number" min="1" value="100" required></label>
+      <label>Số lượng đặt (thùng)<input name="qty" type="number" min="1" value="${Number(pre.qty) || 100}" required></label>
       <label>Ngày dự kiến đến (ETA)<input name="eta" type="date" value="${d1}"></label>
       <label>Mã ASN từ NCC (để trống nếu chưa có để hệ thống nhắc ở CV1)<input name="asn_no" placeholder="vd ASN-2501"></label>
       <label>Đơn vị tính trên ASN<input name="asn_uom" value="thùng"></label>
@@ -318,18 +320,40 @@ function poRejectModal(id) {
   ], (v) => api(`/pos/${id}/reject`, "POST", v), "Lập biên bản Từ chối tại Dock");
 }
 
-function poRecv(id) {
+// pre: số lô, hạn dùng, số lượng đọc được từ ảnh nhãn (CV), nếu có
+function poRecv(id, pre = {}) {
   const o = pos.find((x) => x.id === id);
   const cold = o.storage === "chilled" || o.storage === "frozen";
   form("Nhận hàng vào kho — " + o.po_no, [
-    { k: "batch_no", label: "Số lô (Batch FEFO)", val: o.pre_batch || o.pre_label.batch_id },
-    { k: "exp", label: "Hạn sử dụng thực tế", type: "date", val: o.asn_exp || "" },
+    { k: "batch_no", label: "Số lô (Batch FEFO)", val: pre.batch_no || o.pre_batch || o.pre_label.batch_id },
+    { k: "exp", label: "Hạn sử dụng thực tế", type: "date", val: pre.exp || o.asn_exp || "" },
     ...(cold ? [{ k: "measured_temp", label: `Nhiệt độ đo tại thùng xe °C (${o.storage === "frozen" ? "yêu cầu ≤ -18°C" : "yêu cầu 2–8°C"})`, val: o.storage === "frozen" ? "-19" : "5", opt: 1 }] : []),
-    { k: "qty", label: "Số lượng đạt (thùng — cộng tồn kho)", type: "number", val: o.qty },
+    { k: "qty", label: "Số lượng đạt (thùng — cộng tồn kho)", type: "number", val: pre.qty || o.qty },
     { k: "dmg", label: "Số lượng hỏng/móp trả NCC ngay tại Dock (tự lập biên bản RTV)", type: "number", val: 0 },
     { k: "dmg_reason", label: "Lý do trả phần hàng hỏng (nếu SL hỏng > 0)", val: "Thùng móp vỡ lúc dỡ hàng — trả tài xế chở về tại Dock", opt: 1 },
     ...(o.need_qc ? [{ k: "to_qc", label: "Đưa lô vào trạng thái Cách ly QC?", opts: [["0", "Đạt QC — nhập kệ ngay"], ["1", "Chuyển Cách ly QC (chưa cho soạn)"]] }] : []),
   ], (v) => api(`/pos/${id}/receive`, "POST", { ...v, to_qc: v.to_qc === "1" }), "Xác nhận nhập kho");
+}
+
+// Quét ảnh nhãn thùng hoặc phiếu nhập -> tự tìm PO đang chờ của SKU đó và mở form điền sẵn (nhánh vision)
+function poScan() {
+  openScanModal((res) => {
+    const p = res.product;
+    const x = res.extracted || {};
+    if (!p) return toast("Chưa khớp được SKU chính xác từ ảnh — hãy thử chụp rõ hơn", false);
+    const pending = pos.filter((o) => o.status === "pending" && o.product_id === p.id);
+    const exactPo = x.po_no ? pending.find((o) => o.po_no.toUpperCase() === x.po_no.toUpperCase()) : null;
+    const target = exactPo || pending[0];
+    if (target && can("po.receive")) {
+      toast(`Đã nhận diện ${p.sku} — mở nhận hàng ${target.po_no}`);
+      return poRecv(target.id, x);
+    }
+    if (can("po.create")) {
+      toast(`${p.sku} chưa có PO chờ nhận — mở tạo PO mới`);
+      return poAdd("manual", { pid: p.id, qty: x.qty });
+    }
+    toast(`Đã nhận diện ${p.sku} — ${p.name} (không có PO đang chờ)`);
+  });
 }
 
 function dockGantt(pend) {
@@ -449,7 +473,8 @@ async function render() {
 
   return `<div class="head"><div><h1>Nhập hàng & Kế hoạch tiếp nhận (Inbound)</h1>
     <p class="sub">Quy trình 4 bước: Rà soát PO/ASN → Điều phối Dock N1–N4 → Chuẩn bị mặt bằng/QC → Tem nhãn FEFO, Nhận kho & Từ chối tại Dock</p></div>
-    ${can("po.create") ? `<div class="tools"><button class="btn ghost" onclick="poAdd('upload')">Upload Excel PO</button><button class="btn" onclick="poAdd('manual')">+ Tạo PO</button></div>` : ""}</div>
+    <div class="tools">${can("vision.scan") && (can("po.receive") || can("po.create")) ? `<button class="btn ghost" onclick="poScan()">Quét nhãn / Phiếu nhập (CV)</button>` : ""}
+      ${can("po.create") ? `<button class="btn ghost" onclick="poAdd('upload')">Upload Excel PO</button><button class="btn" onclick="poAdd('manual')">+ Tạo PO</button>` : ""}</div></div>
     <div class="kpis">
       ${kpi("% PO có ASN", pctAsn + "%", `${hasAsn}/${pend.length} PO chờ đã có ASN`)}
       ${kpi("PO Cờ Đỏ (Lạnh/HSD ngắn)", urg, "Ưu tiên cửa N1–N2 & FEFO")}
@@ -459,6 +484,6 @@ async function render() {
     ${tabs}${content}`;
 }
 
-Object.assign(window, { inbTab, poAdd, poFillSample, poDownloadTemplate, poRunParse, poSaveParsed, poAsnEdit, poPickOpt, poScheduleModal, poArrive, poRecv, poRejectModal, poPrint, poPrintReject });
+Object.assign(window, { inbTab, poScan, poAdd, poFillSample, poDownloadTemplate, poRunParse, poSaveParsed, poAsnEdit, poPickOpt, poScheduleModal, poArrive, poRecv, poRejectModal, poPrint, poPrintReject });
 
 export const page = { perm: ["po.view"], id: "inb", name: "Nhập hàng", desc: "PO/ASN, Dock & nhận lô", icon: "inb", render };

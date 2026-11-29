@@ -76,6 +76,7 @@ PERMS = {
         "POST /api/outbound/trips/<int:tid>/alert",
     }),
     "ana.view": ("Xem trang Phân tích", {"admin"}, {"GET /api/analytics"}),
+    "vision.scan": ("Quét ảnh nhận diện SKU (CV)", ALL, {"GET /api/vision/status", "POST /api/vision/scan"}),
 }
 PUBLIC = {"GET /api/me", "POST /api/login", "POST /api/logout"}   # API không cần đăng nhập
 ANY = {"POST /api/password"}   # API chỉ cần đăng nhập, role nào cũng được

@@ -25,10 +25,12 @@ class NoTools(LLMError):
 
 def cfg():
     """Đọc cấu hình từ biến môi trường (do .env nạp vào lúc khởi động)."""
+    model = os.getenv("LLM_MODEL", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free").strip()
     return {
         "url": os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/"),
         "key": os.getenv("LLM_API_KEY", "").strip(),
-        "model": os.getenv("LLM_MODEL", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free").strip(),
+        "model": model,
+        "vision_model": os.getenv("VISION_MODEL", "").strip() or model,
         "site": os.getenv("APP_URL", "http://localhost:5000"),
         "name": os.getenv("APP_NAME", "StockOps"),
     }
@@ -53,23 +55,25 @@ ERRS = {
 }
 
 
-def chat(msgs, tools=None, temp=0.3, max_out=800):
+def chat(msgs, tools=None, temp=0.3, max_out=800, model=None):
     """Gửi danh sách tin nhắn cho LLM. Trả về dict:
         text  : câu trả lời (được phép rỗng khi model gọi tool)
         calls : nguyên mảng tool_calls của API [{"id", "type", "function": {"name", "arguments"}}], không có = []
         model : tên model đã dùng
         usage : số token {"prompt_tokens", "completion_tokens"} (nếu nhà cung cấp trả về)
 
-    msgs: [{"role": "system"|"user"|"assistant"|"tool", "content": "..."}]
+    msgs: [{"role": "system"|"user"|"assistant"|"tool", "content": "..."}] (content có thể là mảng multimodal)
     tools: danh sách schema tool kiểu OpenAI; None = không cho model gọi tool.
     temp: độ "sáng tạo" (0 = chắc chắn, 1 = bay bổng). Trợ lý kho nên để thấp.
     max_out: số token tối đa của câu trả lời (chặn tốn chi phí).
+    model: ghi đè tên model (vd VISION_MODEL); để None thì dùng LLM_MODEL.
     """
     c = cfg()
     if not c["key"]:
         raise LLMError("Chưa cấu hình LLM_API_KEY trong file .env.")
+    use_model = (model or "").strip() or c["model"]
 
-    req = {"model": c["model"], "messages": msgs, "temperature": temp, "max_tokens": max_out}
+    req = {"model": use_model, "messages": msgs, "temperature": temp, "max_tokens": max_out}
     if tools:
         req["tools"] = tools
     try:
@@ -114,4 +118,4 @@ def chat(msgs, tools=None, temp=0.3, max_out=800):
     text, calls = (m.get("content") or "").strip(), m.get("tool_calls") or []
     if not text and not calls:   # có tool call thì được phép không có chữ
         raise LLMError("Model trả về câu trả lời rỗng, thử hỏi lại.")
-    return {"text": text, "calls": calls, "model": d.get("model", c["model"]), "usage": d.get("usage") or {}}
+    return {"text": text, "calls": calls, "model": d.get("model", use_model), "usage": d.get("usage") or {}}

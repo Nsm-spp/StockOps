@@ -40,6 +40,7 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Đối chiếu 3 chiều, ghép chuyến LIFO, xếp Dock, quét QR và xuất kho | ✓ |  |  |  | ✓ |
 | Xác nhận đã giao (e-POD) và xử lý cảnh báo giao vận | ✓ |  |  |  | ✓ |
 | Xem trang Phân tích | ✓ |  |  |  |  |
+| Quét ảnh nhận diện SKU (CV) | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 Nhật ký thao tác (trang Phối hợp, khung trên Tổng quan): mỗi role chỉ thấy dòng của module mình có quyền xem
 (`roles.AUDIT_PERM`: nhập hàng cần `po.view`, lưu kho cần `inv.view`, soạn/xuất cần `so.view`).

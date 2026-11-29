@@ -19,6 +19,22 @@ class TempSimPhysicsTest(unittest.TestCase):
         self.assertEqual(chl["status"], "ok")
         self.assertTrue(2.0 <= chl["temp"] <= 8.0)
 
+    def test_toc_do_bat_kip_khi_vua_hong_may_nen(self):
+        # Mỗi nhịp = 1 phút mô phỏng (như chạy x60). 20 phút ổn định rồi hỏng máy nén 12 phút:
+        # tốc độ báo ra phải gần tốc độ tăng thật của 10 phút gần nhất, không bị kéo xuống bởi lúc còn ổn định.
+        sim = WarehouseThermalSim(seed=7)
+        t = datetime(2026, 11, 29, 9, 0, tzinfo=kho_tz())
+        for i in range(20):
+            sim.step(60.0, t + timedelta(minutes=i))
+        sim.trigger_event("compressor_fault", zone="CHL")
+        for i in range(20, 32):
+            p = sim.step(60.0, t + timedelta(minutes=i))
+        h = list(sim.zones["CHL"].history)
+        real = (h[-1]["temp"] - h[-11]["temp"]) / 10.0
+        rate = next(r for r in p["readings"] if r["zone"] == "CHL")["rate_c_per_min"]
+        self.assertGreater(real, 0.03)
+        self.assertGreater(rate, 0.75 * real, f"báo {rate}°C/phút, thật {real:.3f}°C/phút")
+
     def test_hong_may_nen_kho_mat_vuot_nguong(self):
         sim = WarehouseThermalSim(ambient_temp=33.0, seed=2)
         sim.trigger_event("compressor_fault", zone="CHL", active=True)
