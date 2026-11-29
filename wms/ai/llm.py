@@ -21,10 +21,12 @@ class LLMError(Exception):
 
 def cfg():
     """Đọc cấu hình từ biến môi trường (do .env nạp vào lúc khởi động)."""
+    model = os.getenv("LLM_MODEL", "google/gemma-4-31b-it:free").strip()
     return {
         "url": os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/"),
         "key": os.getenv("LLM_API_KEY", "").strip(),
-        "model": os.getenv("LLM_MODEL", "google/gemma-4-31b-it:free").strip(),
+        "model": model,
+        "vision_model": os.getenv("VISION_MODEL", "").strip() or model,
         "site": os.getenv("APP_URL", "http://localhost:5000"),
         "name": os.getenv("APP_NAME", "StockOps"),
     }
@@ -49,16 +51,18 @@ ERRS = {
 }
 
 
-def chat(msgs, temp=0.3, max_out=800):
+def chat(msgs, temp=0.3, max_out=800, model=None):
     """Gửi danh sách tin nhắn cho LLM và trả về (câu trả lời, tên model đã dùng).
 
-    msgs: [{"role": "system"|"user"|"assistant", "content": "..."}]
+    msgs: [{"role": "system"|"user"|"assistant", "content": "..."}] (content có thể là mảng multimodal)
     temp: độ "sáng tạo" (0 = chắc chắn, 1 = bay bổng). Trợ lý kho nên để thấp.
     max_out: số token tối đa của câu trả lời (chặn tốn chi phí).
+    model: ghi đè tên model (vd VISION_MODEL); để None thì dùng LLM_MODEL.
     """
     c = cfg()
     if not c["key"]:
         raise LLMError("Chưa cấu hình LLM_API_KEY trong file .env.")
+    use_model = (model or "").strip() or c["model"]
 
     try:
         r = requests.post(
@@ -69,7 +73,7 @@ def chat(msgs, temp=0.3, max_out=800):
                 "HTTP-Referer": c["site"],               # tùy chọn: tên app hiện trên OpenRouter
                 "X-OpenRouter-Title": c["name"],         # tùy chọn
             },
-            json={"model": c["model"], "messages": msgs,
+            json={"model": use_model, "messages": msgs,
                   "temperature": temp, "max_tokens": max_out},
             timeout=TIMEOUT,
         )
@@ -97,4 +101,4 @@ def chat(msgs, temp=0.3, max_out=800):
         raise LLMError("Phản hồi của model không đúng định dạng.")
     if not text.strip():
         raise LLMError("Model trả về câu trả lời rỗng, thử hỏi lại.")
-    return text.strip(), d.get("model", c["model"])
+    return text.strip(), d.get("model", use_model)
