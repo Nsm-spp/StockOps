@@ -10,7 +10,7 @@ Phần lớn tài liệu này là **kế hoạch**. Bảng dưới là những g
 |---|---|---|
 | WMS | PO → nhận hàng thành lô → đơn bán → soạn FEFO → xuất → giao; cảnh báo, KPI, gợi ý đặt hàng | — |
 | Quyền | Đăng nhập, 5 role, 19 quyền trong `wms/roles.py`; `guard()` chặn mặc định | — |
-| Giao diện | 8 trang JS thuần trong `static/`, kho 3D chữ U | `web/` (Next.js, tùy chọn) |
+| Giao diện | 8 trang JS thuần trong `static/`, menu dọc bên trái, cảnh báo nổi (admin, lưu kho), kho 3D chữ U | `web/` (Next.js, tùy chọn) |
 | Kvis | Trả lời từ ảnh chụp số liệu (`prompts.snapshot`) | Tool đọc, RAG, đề xuất hành động (nhánh A) |
 | Dữ liệu ngoài | — | Cổng ingest, `sims/`, `ml/` (nhánh B) |
 | Database | SQLite WAL, migration 001–009, `lock()` chống ghi đè; dữ liệu mẫu ở `data/*.csv` (ADR-016) | `010_ai.sql`, bảng time-series |
@@ -475,6 +475,7 @@ Thứ tự đã đổi (chủ dự án chốt 2026-11-26): Phase 0 xong → **nh
 | 2026-11-28 | Deploy cho 2–10 máy trong LAN | ADR-017; `server.py` + `server.bat` (waitress), gunicorn chỉ cài trên Linux; migration không chạy trùng khi nhiều worker (`tests/test_migrate.py`); ngưỡng PostgreSQL đổi sang lỗi lock đo được |
 | 2026-11-28 | Truy cập từ xa qua Cloudflare Tunnel | ADR-018; `auth.client_ip()`, `auth.Session` (cookie Secure qua tunnel), Origin nhận `APP_URL`; README hướng dẫn tunnel + Cloudflare Access; `tests/test_tunnel.py` |
 | 2026-11-28 | Tách bản chạy thật khỏi thư mục dev | ADR-019; `E:\StockOps-live`, `capnhat.ps1`/`.bat`, `server.py --log`, task chạy bằng tài khoản người dùng; dev chạy cổng 5001; Cloudflare Browser Cache TTL = Respect Existing Headers |
+| 2026-11-29 | Menu dọc bên trái, cảnh báo nổi cho admin và lưu kho | Spec `docs/superpowers/specs/2026-11-29-menu-trai-canh-bao-noi-design.md`; thanh bên chia nhóm (`GROUPS` trong `app.js`); `core.get_alerts()` thêm `key`; `GET /api/alerts` quyền `alert.view`; `static/js/alerts.js` hỏi mỗi 5 giây, cảnh báo mức cao nổi 8 giây rồi vào thanh bên, hết lỗi thì tự mất; `tests/test_alerts.py` |
 
 ---
 To update, run `/planfirst` again.

@@ -34,6 +34,7 @@
   --side-text: #e6eefc;                 /* chữ trên nền đậm */
   --side-muted: #a9bde3;                /* chữ phụ trên nền đậm */
   --side-accent: #f5b94a;               /* tiêu đề nhóm menu, mục đang mở */
+  --side-bad: #ff8a80;                  /* chấm cảnh báo mức cao trên nền đậm */
   --side-w: 248px;                      /* bề rộng thanh bên */
 
   --shadow: 0 8px 24px rgba(0, 0, 0, .1);   /* chỉ cho lớp nổi: hộp thoại, chat, toast */
