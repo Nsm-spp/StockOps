@@ -93,7 +93,10 @@ class RaceTest(unittest.TestCase):
             wait()   # đã kiểm PO còn chờ nhận, sắp tạo lô
             return self.free(con, code)
         core.free_bin = slow
-        po = self.q("SELECT id FROM pos WHERE status='pending' ORDER BY id LIMIT 1")[0]   # 1 PO đang chờ nhận trong dữ liệu mẫu
+        c = self.app.test_client()   # dữ liệu mẫu không có PO đang chờ -> tạo 1 PO qua API
+        c.post("/api/login", json={"user": "admin", "pass": PW})
+        self.assertEqual(c.post("/api/pos", json={"product_id": 1, "qty": 30}).status_code, 200)
+        po = self.q("SELECT id FROM pos WHERE status='pending' ORDER BY id DESC LIMIT 1")[0]
         body = {"qty": 10, "dmg": 0, "batch_no": "L-T1", "exp": "2099-01-01"}
         self.assertEqual(self.twice(f"/api/pos/{po}/receive", body), [200, 400])
         self.assertEqual(self.q("SELECT COUNT(*) FROM batches WHERE batch_no='L-T1'")[0], 1)
@@ -101,8 +104,8 @@ class RaceTest(unittest.TestCase):
 
     def test_so_don_khong_trung(self):
         con = dbm.db()
-        for sql in ("INSERT INTO pos (po_no,product_id,qty) VALUES ('PO-001',1,1)",
-                    "INSERT INTO sos (so_no,customer,product_id,qty) VALUES ('SO-001','Thử',1,1)"):
+        for sql in ("INSERT INTO pos (po_no,product_id,qty) VALUES ('PO-250001',1,1)",
+                    "INSERT INTO sos (so_no,customer,product_id,qty) VALUES ('SO-250001','Thử',1,1)"):
             with self.assertRaises(sqlite3.IntegrityError):
                 with con:
                     con.execute(sql)

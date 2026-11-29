@@ -1,5 +1,6 @@
 // Feature: SKU Master - danh mục sản phẩm.
 import { api, can, table, form, confirmBox, STORE, num, esc } from "../core.js";
+import { openScanModal } from "./vision.js";
 
 let ps = []; // giữ tạm danh sách để các nút dùng lại
 
@@ -19,7 +20,7 @@ async function render() {
   return `<div class="head"><div><h1>Danh mục SKU</h1><p class="sub">${ps.length} sản phẩm</p></div>
     <div class="tools"><input placeholder="Tìm mã, mã vạch, tên" oninput="skuFind()" id="q">
       <select id="st" onchange="skuFind()"><option value="">Mọi loại kho</option>${Object.entries(STORE).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
-      ${can("sku.edit") ? `<button class="btn" onclick="skuAdd()">Thêm SKU</button>` : ""}</div></div>
+      ${can("sku.edit") ? `<button class="btn ghost" onclick="skuAddFromVision()">Thêm SKU bằng CV</button><button class="btn" onclick="skuAdd()">Thêm SKU</button>` : ""}</div></div>
     <div class="card">${table(["SKU", "Tên", "Nhóm", "Loại kho", "Quy cách*", "Hạn dùng*", "ABC giá trị", "Giá vốn*", "Tồn an toàn*", "Tồn*", ""], body)}</div>`;
 }
 
@@ -30,16 +31,33 @@ function skuFind() {
 }
 
 // Mở form thêm sản phẩm mới
-function skuAdd() {
+function skuAdd(pre = {}) {
   form("Thêm sản phẩm", [
-    { k: "sku", label: "Mã SKU", val: "SKU-0" + (ps.length + 1) }, { k: "name", label: "Tên sản phẩm" },
+    { k: "sku", label: "Mã SKU", val: pre.sku || "SKU-0" + (ps.length + 1) }, { k: "name", label: "Tên sản phẩm", val: pre.name || "" },
+    { k: "barcode", label: "Mã vạch", val: pre.barcode || "", opt: 1 },
     { k: "cat", label: "Nhóm hàng", opt: 1 }, { k: "storage", label: "Loại kho", opts: Object.entries(STORE) },
     { k: "price", label: "Giá vốn (đ/thùng)", type: "number", val: 100000 }, { k: "safety", label: "Tồn an toàn", type: "number", val: 50 },
     { k: "supplier", label: "Nhà cung cấp", opt: 1 },
   ], (v) => api("/products", "POST", v));
 }
+
+function skuAddFromVision() {
+  if (!can("sku.edit") || !can("vision.scan")) return;
+  openScanModal((result) => {
+    const x = result.extracted || {};
+    const existing = result.product;
+    if (existing) {
+      return toast(`SKU ${existing.sku} đã có trong danh mục — không tạo trùng`, false);
+    }
+    if (!x.product_name && !x.sku && !x.barcode) {
+      return toast("CV chưa đọc được mã hoặc tên sản phẩm để tạo SKU", false);
+    }
+    const generatedSku = x.sku || (x.barcode ? `EAN-${x.barcode}` : `SKU-CV-${Date.now().toString().slice(-6)}`);
+    skuAdd({ sku: generatedSku, name: x.product_name || "", barcode: x.barcode || "" });
+  });
+}
 // Hỏi xác nhận rồi xóa sản phẩm (server từ chối nếu còn tồn kho hoặc đơn hàng)
 const skuDel = (id) => confirmBox("Xóa sản phẩm này?", () => api("/products/" + id, "DELETE"));
-Object.assign(window, { skuFind, skuAdd, skuDel }); // cho onclick trong HTML gọi được
+Object.assign(window, { skuFind, skuAdd, skuAddFromVision, skuDel }); // cho onclick trong HTML gọi được
 
 export const page = { perm: ["sku.view"], id: "sku", name: "Danh mục SKU", desc: "Sản phẩm và tồn an toàn", icon: "sku", render };

@@ -73,6 +73,38 @@ class LlmTest(unittest.TestCase):
             self.run_with(r, tools=TOOLS)
         self.assertNotIsInstance(e.exception, llm.NoTools)
 
+    def test_openrouter_env_duoc_uu_tien_va_model_mac_dinh(self):
+        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key", "OPENROUTER_MODEL": "qwen/qwen3.5-35b-a3b",
+                                          "OPENROUTER_TIMEOUT": "9", "INBOUND_MODEL": "qwen/qwen3.5-35b-a3b",
+                                          "LLM_API_KEY": "legacy"}, clear=False):
+            c = llm.cfg()
+        self.assertEqual(c["key"], "or-key")
+        self.assertEqual(c["model"], "qwen/qwen3.5-35b-a3b")
+        self.assertEqual(c["timeout"], 9)
+        self.assertEqual(c["inbound_model"], "qwen/qwen3.5-35b-a3b")
+
+    def test_timeout_gui_dung_timeout_config(self):
+        with mock.patch.dict(os.environ, {"OPENROUTER_TIMEOUT": "7"}), \
+             mock.patch("wms.ai.llm.requests.post", side_effect=llm.requests.Timeout):
+            with self.assertRaises(llm.LLMError):
+                llm.chat(MSGS)
+
+    def test_json_sai_dinh_dang_bi_bat(self):
+        r = mock.Mock(status_code=200)
+        r.json.return_value = {"choices": []}
+        r.text = ""
+        with mock.patch("wms.ai.llm.requests.post", return_value=r):
+            with self.assertRaises(llm.LLMError):
+                llm.chat(MSGS)
+
+    def test_http_response_khong_phai_json(self):
+        r = mock.Mock(status_code=200)
+        r.json.side_effect = ValueError("invalid json")
+        r.text = "not json"
+        with mock.patch("wms.ai.llm.requests.post", return_value=r):
+            with self.assertRaisesRegex(llm.LLMError, "JSON không hợp lệ"):
+                llm.chat(MSGS)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,10 @@ PERMS = {
     "sku.view": ("Xem danh mục SKU", ALL, {"GET /api/products"}),
     "sku.edit": ("Thêm, xóa SKU", {"admin"}, {"POST /api/products", "DELETE /api/products/<int:pid>"}),
     "po.view": ("Xem đơn mua (PO), kế hoạch nhập và biên bản từ chối tại Dock", {"admin", "inbound", "storage"}, {
-        "GET /api/pos", "GET /api/pos/rejections",
+        "GET /api/pos", "GET /api/pos/rejections", "GET /api/ai/inbound/analysis", "GET /api/inbound/workstation/queue",
+        "GET /api/inbound/workstation/orders/<int:po_id>",
+        "GET /api/ai/health", "GET /api/ai/recommendations", "GET /api/ai/recommendations/<int:rec_id>",
+        "POST /api/ai/recommendations/refresh", "POST /api/ai/assistant",
     }),
     "po.create": ("Tạo đơn mua (PO) và tải file Excel/CSV PO", {"admin", "inbound", "storage"}, {
         "POST /api/pos", "POST /api/pos/parse",
@@ -34,9 +37,22 @@ PERMS = {
         "POST /api/pos/<int:po_id>/validate",
         "POST /api/pos/<int:po_id>/schedule",
         "POST /api/pos/<int:po_id>/area-ready",
+        "POST /api/pos/<int:po_id>/rewind",
         "POST /api/pos/<int:po_id>/arrive",
         "POST /api/pos/<int:po_id>/receive",
         "POST /api/pos/<int:po_id>/reject",
+        "POST /api/inbound/workstation/sessions/switch",
+        "POST /api/inbound/workstation/sessions/<int:session_id>/draft",
+        "POST /api/inbound/workstation/sessions/<int:session_id>/pause",
+        "POST /api/inbound/workstation/sessions/<int:session_id>/resume",
+        "POST /api/inbound/workstation/sessions/<int:session_id>/tasks/<task_id>/validate",
+        "POST /api/inbound/workstation/sessions/<int:session_id>/tasks/<task_id>/complete",
+    }),
+    "ai.recommend.manage": ("Tiếp nhận, bỏ qua và xác minh đề xuất Kvis Inbound", {"admin", "inbound"}, {
+        "POST /api/ai/recommendations/<int:rec_id>/decision",
+    }),
+    "ai.recommend.manage": ("Tiếp nhận, bỏ qua và xác minh đề xuất Kvis Inbound", {"admin", "inbound"}, {
+        "POST /api/ai/recommendations/<int:rec_id>/decision",
     }),
     "map.view": ("Xem sơ đồ kho 2D, 3D", {"admin", "inbound", "storage", "picking"}, {"GET /api/layout"}),
     "inv.view": ("Xem tồn kho, phân tích Slotting/ROP/SLOB và gợi ý vị trí", {"admin", "inbound", "storage", "picking"}, {
@@ -56,13 +72,22 @@ PERMS = {
     "po.reorder": ("Duyệt đặt hàng bổ sung theo ROP (Quản lý kho phê duyệt)", {"admin"}, {"POST /api/pos/reorder"}),
     "inv.export": ("Xuất file CSV tồn kho", {"admin", "storage"}, {"GET /api/export/inventory.csv"}),
     "so.view": ("Xem đơn bán, đội xe và bảng điều phối xuất", {"admin", "picking", "shipping"}, {
-        "GET /api/orders", "GET /api/outbound/board",
+        "GET /api/orders", "GET /api/outbound/board", "GET /api/picking/sla",
     }),
     "so.create": ("Tạo đơn bán (SO) và bóc tách file đơn hàng", {"admin", "shipping"}, {
         "POST /api/orders", "POST /api/outbound/parse",
     }),
-    "so.pick": ("Soạn hàng theo FEFO, soạn lại", {"admin", "picking"},
-                {"POST /api/orders/<int:so_id>/pick", "POST /api/orders/<int:so_id>/unpick"}),
+    "so.pick": ("Soạn hàng theo FEFO, Pick List, quét tại kệ & báo sự cố", {"admin", "picking"}, {
+        "POST /api/orders/<int:so_id>/pick",
+        "POST /api/orders/<int:so_id>/unpick",
+        "POST /api/picking/lists",
+        "POST /api/picking/lists/<int:pl_id>/scan-stop",
+        "POST /api/picking/lists/<int:pl_id>/report-issue",
+    }),
+    "so.pack": ("Bàn đóng gói Scan-to-Verify, trừ vật tư & in nhãn A6", {"admin", "picking"}, {
+        "POST /api/packing/orders/<int:so_id>/verify",
+        "POST /api/packing/orders/<int:so_id>/complete",
+    }),
     "so.cancel": ("Hủy đơn bán chưa xuất kho", {"admin", "picking"}, {"POST /api/orders/<int:so_id>/cancel"}),
     "so.ship": ("Đối chiếu 3 chiều, ghép chuyến LIFO, xếp Dock, quét QR và xuất kho", {"admin", "shipping"}, {
         "POST /api/orders/<int:so_id>/ship",

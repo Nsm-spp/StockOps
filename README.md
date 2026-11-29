@@ -199,7 +199,7 @@ python database.py export data     # lấy trạng thái hiện tại làm bộ 
 python database.py check           # đối soát sổ giao dịch với tồn từng lô
 ```
 
-**Dữ liệu mẫu nằm trong các file CSV ở thư mục `data/`**, mỗi file 1 bảng: 35 SKU FMCG, 4 khu kho, 6 xe, 9 tài khoản, 14 ngày lô hàng, PO, đơn bán và sổ giao dịch. Muốn đổi dữ liệu: mở file bằng Excel, sửa, lưu kiểu **CSV UTF-8**, rồi `python database.py reset`. Ý nghĩa từng cột và các lỗi hay gặp với Excel: [data/README.md](data/README.md).
+**Dữ liệu mẫu nằm trong các file CSV ở thư mục `data/`**, mỗi file 1 bảng, sinh từ `data/StockOps_Data_2025.xlsx` bằng `python scripts/nap_xlsx.py`: vận hành cả năm 2025 của 10 SKU FMCG, 4 khu kho, 6 xe, 12 khách hàng, 9 tài khoản, 453 lô, 446 PO, 3.336 đơn bán và sổ giao dịch. Muốn đổi dữ liệu: mở file bằng Excel, sửa, lưu kiểu **CSV UTF-8**, rồi `python database.py reset`. Ý nghĩa từng cột và các lỗi hay gặp với Excel: [data/README.md](data/README.md).
 
 Cấu trúc bảng được tạo bằng các file **migration** trong `wms/migrations/` (`001_base.sql`, `002_users.sql`, ...). Server tự chạy các file mới khi khởi động. Muốn đổi cấu trúc bảng: **thêm file số tiếp theo**, không sửa file cũ, không sửa bảng trong `seed.py`.
 
@@ -306,3 +306,6 @@ Mỗi câu tốn 2–3 lượt gọi model; model miễn phí của OpenRouter b
 ### Quy ước của dự án
 
 Kiến trúc và các quyết định nằm trong [docs/architecture.md](docs/architecture.md); quy tắc ngắn gọn trong [CLAUDE.md](CLAUDE.md). Mọi thao tác ghi tồn kho phải chạy ở backend trong transaction, comment viết bằng tiếng Việt, tên biến ngắn.
+# Kvis Inbound Intelligence
+
+Tài liệu cấu hình, API, giới hạn nghiệp vụ và kiểm thử: [docs/kvis-inbound-intelligence.md](docs/kvis-inbound-intelligence.md).

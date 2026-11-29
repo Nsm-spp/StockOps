@@ -35,8 +35,8 @@ def api_product_add():
     try:
         with con:
             lock(con)
-            con.execute("INSERT INTO products (sku,name,cat,unit,storage,price,safety,supplier) VALUES (?,?,?,?,?,?,?,?)",
-                        (sku, name, text(d.get("cat")), "thùng", d["storage"], price, safety, text(d.get("supplier"))))
+            con.execute("INSERT INTO products (sku,name,cat,unit,storage,price,safety,supplier,barcode) VALUES (?,?,?,?,?,?,?,?,?)",
+                        (sku, name, text(d.get("cat")), "thùng", d["storage"], price, safety, text(d.get("supplier")), text(d.get("barcode")) or None))
     except sqlite3.IntegrityError:
         return bad("Mã SKU đã tồn tại")
     finally:

@@ -1,5 +1,5 @@
 ﻿code,name,storage,cap,tmin,tmax,temp,hum,racks,bays,levels
-DRY,Kho khô,dry,7000,15,30,27.5,60,4,6,4
-CHL,Kho mát 2-8°C,chilled,2400,2,8,9.1,75,2,4,3
-FRZ,Kho đông -18°C,frozen,1200,-25,-18,-18.6,55,2,4,3
-COS,Kho mỹ phẩm,cosmetics,1200,15,28,24,50,3,5,4
+DRY,Kho khô,dry,20000,15.0,30.0,26.3,59.1,4,6,4
+CHL,Kho mát 2-8°C,chilled,3000,2.0,8.0,4.6,76.2,2,4,3
+FRZ,Kho đông -18°C,frozen,2000,-25.0,-18.0,-19.9,53.6,2,4,3
+COS,Kho mỹ phẩm,cosmetics,6000,15.0,28.0,23.7,47.2,3,5,4

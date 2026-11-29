@@ -91,6 +91,74 @@ class Base(unittest.TestCase):
 
 
 class InboundTest(Base):
+    def test_kvis_inbound_analysis_refresh_and_recommendation_store(self):
+        c = self.login("nhap01")
+        self.po(c, self.dry, 17)
+        analysis = c.get("/api/ai/inbound/analysis")
+        self.assertEqual(analysis.status_code, 200)
+        self.assertGreaterEqual(analysis.get_json()["stats"]["missing_asn"], 1)
+        refreshed = c.post("/api/ai/recommendations/refresh", json={})
+        self.assertEqual(refreshed.status_code, 201, refreshed.get_json())
+        items = c.get("/api/ai/recommendations").get_json()["items"]
+        self.assertTrue(any(r["po_no"] for r in items))
+        self.assertEqual(c.get("/api/ai/health").status_code, 200)
+        denied = self.login("soan01").post("/api/ai/recommendations/refresh", json={})
+        self.assertEqual(denied.status_code, 403)
+
+    def test_inventory_tool_existing_missing_empty_and_permissions(self):
+        from wms.ai.inbound import call_tool
+        before = self.con.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
+        empty = call_tool(self.con, {"role": "inbound"}, "get_inventory_status", '{"sku":"SKU-WD"}')
+        self.assertEqual(empty["available"], 0)
+        self.assertEqual(empty["sku"], "SKU-WD")
+        self.con.execute("INSERT INTO batches(product_id,batch_no,exp,qty,zone,bin) VALUES(?,?,?,?,?,?)",
+                         (self.dry, "INV-TOOL", day(100), 6, "DRY", 70))
+        after_insert = self.con.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
+        populated = call_tool(self.con, {"role": "inbound"}, "get_inventory_status", '{"sku":"SKU-WD"}')
+        self.assertEqual(populated["available"], 6)
+        self.assertIn("error", call_tool(self.con, {"role": "inbound"}, "get_inventory_status", '{"sku":"NO-SUCH-SKU"}'))
+        denied = call_tool(self.con, {"role": "shipping"}, "get_inventory_status", '{"sku":"SKU-WD"}')
+        self.assertIn("error", denied)
+        self.assertEqual(after_insert, before + 1)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM batches").fetchone()[0], after_insert)
+
+    def test_recommendation_lifecycle_validates_completion_and_records_history(self):
+        inbound = self.login("nhap01")
+        self.po(inbound, self.dry, 17)
+        self.assertEqual(inbound.post("/api/ai/recommendations/refresh", json={}).status_code, 201)
+        rec = inbound.get("/api/ai/recommendations").get_json()["items"][0]
+        rec_id = rec["id"]
+        self.assertEqual(inbound.post(f"/api/ai/recommendations/{rec_id}/decision", json={"decision":"completed"}).status_code, 409)
+        self.assertEqual(inbound.post(f"/api/ai/recommendations/{rec_id}/decision", json={"decision":"accepted"}).status_code, 200)
+        # Chỉ hoàn tất khi finding không còn: cập nhật chứng từ qua workflow nghiệp vụ test.
+        po_id = rec["po_id"]
+        with self.con:
+            dbm.lock(self.con)
+            self.con.execute("UPDATE pos SET asn_no='ASN-TEST',asn_exp=? WHERE id=?", (day(90), po_id))
+        self.assertEqual(inbound.post(f"/api/ai/recommendations/{rec_id}/decision", json={"decision":"completed"}).status_code, 200)
+        details = inbound.get(f"/api/ai/recommendations/{rec_id}").get_json()
+        self.assertEqual(details["status"], "completed")
+        self.assertEqual([e["to_status"] for e in details["history"]], ["accepted", "completed"])
+        self.assertEqual(self.login("xuat01").post(f"/api/ai/recommendations/{rec_id}/decision", json={"decision":"dismissed"}).status_code, 403)
+
+    def test_recommendation_validator_rejects_tampering_and_unauthorized_user(self):
+        from wms.inbound_intelligence import analyze_pos, validate_recommendation
+        self.po(self.login("nhap01"), self.dry, 13)
+        po = dict(self.con.execute("SELECT o.*,p.sku,p.name,p.unit,p.supplier,p.storage,p.shelf FROM pos o JOIN products p ON p.id=o.product_id ORDER BY o.id DESC LIMIT 1").fetchone())
+        finding = next(f for f in analyze_pos([po])["findings"] if f["field"] == "asn_no")
+        rec = {"entity_type":"purchase_order", "entity_id":po["po_no"], "priority":finding["severity"],
+               "category":finding["field"], "title":finding["message"], "reason":finding["condition"],
+               "evidence":finding["evidence"], "suggested_action":finding["suggested_action"],
+               "target_page":"/#/inb", "target_step":"cv1"}
+        self.assertTrue(validate_recommendation(self.con, {"role":"inbound"}, rec)[0])
+        bad_evidence = {**rec, "evidence": {**rec["evidence"], "actual": "forged"}}
+        self.assertFalse(validate_recommendation(self.con, {"role":"inbound"}, bad_evidence)[0])
+        self.assertFalse(validate_recommendation(self.con, {"role":"shipping"}, rec)[0])
+        self.assertFalse(validate_recommendation(self.con, {"role":"inbound"}, {**rec, "suggested_action":"write_po"})[0])
+        self.assertFalse(validate_recommendation(self.con, {"role":"inbound"}, {k:v for k,v in rec.items() if k != "evidence"})[0])
+        self.assertFalse(validate_recommendation(self.con, {"role":"inbound"}, {**rec, "entity_id":"PO-NO-SUCH"})[0])
+        self.assertFalse(validate_recommendation(self.con, {"role":"inbound"}, {**rec, "target_step":"cv4"})[0])
+
     def test_cv1_den_cv4_va_bao_can_date(self):
         c = self.login("nhap01")
         p1 = self.po(c, self.chl, 100, asn_no="ASN-T1", asn_exp=day(25), need_qc=True)

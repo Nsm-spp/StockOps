@@ -84,7 +84,7 @@ class TestVision(unittest.TestCase):
 
     def test_nhan_dien_theo_barcode(self):
         c = self._client()
-        fake = f"```json\n{json.dumps({'sku': None, 'barcode': '8935217401012', 'product_name': None, 'batch_no': None, 'exp': None, 'confidence': 'high', 'raw_text': '8935217401012'})}\n```"
+        fake = f"```json\n{json.dumps({'sku': None, 'barcode': '8935217401017', 'product_name': None, 'batch_no': None, 'exp': None, 'confidence': 'high', 'raw_text': '8935217401017'})}\n```"
         with patch("wms.features.vision.chat", return_value={"text": fake, "calls": [], "model": "vision-test", "usage": {}}):
             r = c.post("/api/vision/scan", json={"image": TINY_JPEG})
         self.assertEqual(r.status_code, 200)
@@ -108,7 +108,7 @@ class TestVision(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         d = r.get_json()
         self.assertEqual(d["match_type"], "name")
-        self.assertEqual(d["product"]["sku"], "SKU-021")
+        self.assertEqual(d["product"]["sku"], "SKU-001")
 
     def test_xu_ly_loi_llm(self):
         c = self._client()

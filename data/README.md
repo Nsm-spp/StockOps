@@ -3,6 +3,10 @@
 Thư mục này chứa **toàn bộ dữ liệu mẫu** của bản demo. Mỗi file `.csv` là 1 bảng, mở được bằng Excel.
 App vẫn chạy trên database SQLite (`wms.db`). Các file CSV là nơi để bạn **xem và sửa** dữ liệu mà không cần biết SQL.
 
+**Nguồn của bộ CSV hiện tại:** file `StockOps_Data_2025.xlsx` (vận hành cả năm 2025, 10 SKU). Các CSV được sinh bằng
+`python scripts/nap_xlsx.py`. Sửa Excel rồi chạy lại lệnh đó là có bộ CSV mới (lệnh ghi đè các file `.csv` ở đây
+và `ngay_goc.txt`; sổ giao dịch không khớp tồn lô thì dừng, không ghi gì).
+
 ## 3 lệnh cần nhớ
 
 Chạy trong thư mục dự án:
@@ -50,11 +54,11 @@ Không cần lo 3 chuyện sau, lệnh nạp tự hiểu:
 Thứ tự nạp: khu → sản phẩm → xe → tài khoản → khách hàng → lô → PO → đơn bán → picks → sổ giao dịch.
 
 **zones.csv** (khu kho): `code` mã khu · `name` tên · `storage` loại kho · `cap` sức chứa (thùng) · `tmin`, `tmax` ngưỡng nhiệt độ · `temp`, `hum` nhiệt độ, độ ẩm hiện tại · `racks` × `bays` × `levels` = số dãy kệ × số ô mỗi dãy × số tầng = số ô của khu.
-Kho mát đang để 9.1°C, cố ý vượt ngưỡng 8°C để Dashboard có cảnh báo nhiệt độ.
+Sức chứa, số dãy/ô/tầng lấy từ sheet `02_Danh_Muc_Chuan`; `temp`, `hum` là số đo ngày 31/12/2025 (sheet `08_Cam_Bien_Nhiet_Do_Ngay`).
 
-**products.csv** (danh mục SKU, lấy từ file `StockOps_DanhMuc_FMCG-v2.xlsx`): `sku` · `name` · `cat` ngành hàng · `unit` đơn vị · `storage` loại kho · `price` giá vốn (đ/thùng) · `safety` tồn an toàn (thùng) · `supplier` nhà cung cấp · `barcode` mã vạch EAN-13 · `pack` số đơn vị lẻ/thùng · `dims` kích thước thùng (cm) · `vol` thể tích thùng (m³) · `tmin`, `tmax` nhiệt độ bảo quản · `shelf` hạn sử dụng (ngày) · `fefo` ngưỡng cảnh báo FEFO (ngày) · `qc` 1 = phải kiểm QC khi nhập · `abc` hạng A/B/C.
-Khác với file Excel: "Kho thường" và "Kho khô" cùng vào khu DRY (`storage` = `dry`), nhiệt độ riêng của từng loại vẫn giữ ở `tmin`/`tmax`. Excel không có `safety` và `supplier` nên đã tự đặt (tên nhà cung cấp là tên giả).
-Cột thêm từ migration 011: `weight_kg` kg/thùng (số thật của 35 SKU, lấy từ bản Smart Placement) · `fragile` 1 = dễ vỡ/bao bì mềm (bánh mì, mì gói, kem, bánh quy, socola), xếp tầng trên khi lên xe · `lead_days` số ngày nhà cung cấp giao (chưa có trong file, mặc định 2; thêm cột rồi điền số thật để ROP đúng hơn).
+**products.csv** (10 SKU, lấy từ sheet `02_Danh_Muc_Chuan`): `sku` · `name` · `cat` ngành hàng · `unit` đơn vị · `storage` loại kho · `price` giá vốn (đ/thùng) · `safety` tồn an toàn (thùng) · `supplier` nhà cung cấp · `barcode` mã vạch EAN-13 · `pack` số đơn vị lẻ/thùng · `dims` kích thước thùng (cm) · `vol` thể tích thùng (m³) · `tmin`, `tmax` nhiệt độ bảo quản · `shelf` hạn sử dụng (ngày) · `fefo` ngưỡng cảnh báo FEFO (ngày) · `qc` 1 = phải kiểm QC khi nhập · `abc` hạng A/B/C.
+Excel không có `barcode`, `pack`, `fefo`, `qc`, `abc`, `fragile` nên `scripts/nap_xlsx.py` tự suy ra: `barcode` là mã EAN-13 giả (đầu 893) · `pack` lấy từ tên ("thùng 30") · `fefo` = 1/3 hạn dùng · `qc` = 1 cho hàng mát/đông · `abc` theo doanh thu 2025 (A = 80% đầu, B = 15% kế, C còn lại) · `fragile` = 1 cho mì gói, kem, bánh. `dims` bỏ trống. Giá bán buôn có trong Excel nhưng app chưa có cột lưu.
+Cột thêm từ migration 011: `weight_kg` kg/thùng · `fragile` 1 = dễ vỡ/bao bì mềm, xếp tầng trên khi lên xe · `lead_days` số ngày nhà cung cấp giao (Lead Time trong Excel).
 `abc` là ABC theo **giá trị** (dùng cho kiểm kê, ABC-XYZ). Xếp ô kệ dùng ABC theo **tần suất lấy hàng**, hệ thống tự tính. `qc` = 1: mọi lô nhập của SKU này tự vào khu cách ly, Lưu kho đổi về "Đạt" sau khi QC xong.
 
 **vehicles.csv** (đội xe): `plate` biển số · `driver` tài xế · `kind` `dry` = xe thường, `cold` = xe lạnh (hàng mát/đông phải đi xe lạnh) · `cap_qty` số thùng tối đa · `cap_kg` tải trọng (kg) · `cap_m3` thể tích thùng xe (m³) · `cost_trip` chi phí 1 chuyến (đ), dùng khi ghép chuyến.
@@ -89,10 +93,13 @@ Cột thêm từ migration 011: `weight_kg` kg/thùng (số thật của 35 SKU,
 
 ## Bộ mẫu hiện tại có gì
 
-14 ngày vận hành của 35 SKU FMCG, tạo bằng đúng các hàm nghiệp vụ của app nên số liệu khớp nhau. Có sẵn các tình huống để demo:
+Vận hành cả năm 2025 (01/01 → 31/12) của 10 SKU FMCG trong 4 khu (DRY, CHL, FRZ, COS), từ `StockOps_Data_2025.xlsx`.
+`ngay_goc.txt` = 2025-12-31, nên khi nạp ngày 31/12/2025 thành hôm nay và cả năm dời về 365 ngày vừa qua.
 
-- **Lô và hết hạn:** lô chả lụa SKU-005 đã hết hạn nhưng còn hàng (nằm ở khu cách ly), cùng vài lô sữa và bánh mì cận date.
-- **Tồn kho:** 4 SKU dưới tồn an toàn. 2 SKU đã có PO chờ nhận, 2 SKU chưa có nên Dashboard gợi ý đặt hàng.
-- **PO:** 2 PO về hôm nay, 1 PO trễ hẹn (dầu ăn SKU-026), 2 lần nhận có thùng hỏng.
-- **Đơn bán:** có đơn mới, đã soạn, đang giao (1 xe thường, 1 xe lạnh) và 1 đơn đã hủy. Riêng đơn há cảo 400 thùng không đủ hàng, nên bấm soạn sẽ bị từ chối.
-- **Kiểm kê:** 2 lần điều chỉnh tồn (vỡ 2 thùng, đếm dư 1 thùng).
+- **Danh mục:** 10 SKU, 12 khách hàng (siêu thị / đại lý / tạp hóa), 6 xe (3 xe khô, 3 xe lạnh), 9 tài khoản.
+- **Lô:** 453 lô (13 lô tồn đầu kỳ + 440 lô từ PO). Cuối kỳ còn 16 lô có hàng, tổng 3.935 thùng; mọi SKU đang trên tồn an toàn.
+- **PO:** 446 PO đã xử lý: 406 nhận đủ, 34 nhận một phần (`dmg` = số thùng trả NCC), 6 từ chối cả chuyến tại Dock (`rejected`, có `reject_reason`).
+- **Đơn bán:** 3.336 SO: 3.328 đã giao (140 trễ SLA, `on_time` = 0, lý do ở `audit_note`), 8 đã hủy vì không đủ tồn đạt chuẩn HSD kênh. Phân bổ lô FEFO của từng đơn nằm ở `picks.csv`.
+- **Sổ giao dịch:** nhập đầu kỳ, nhập PO, xuất SO, 16 lần hủy hết hạn và các lần điều chỉnh kiểm kê định kỳ (`ADJ`), cộng ra đúng tồn từng lô.
+- **Chưa nạp vào app:** chuyến xe (sheet 06), biên bản RTV / kiểm kê (sheet 07, chỉ lấy phần điều chỉnh tồn vào sổ), nhiệt độ hằng ngày (sheet 08, chỉ lấy ngày cuối). Các bảng đó là dữ liệu vận hành, chưa có file CSV.
+- Không có đơn mới / PO đang chờ: muốn demo luồng soạn, xuất, nhận hàng thì tạo đơn hoặc PO mới trên web.

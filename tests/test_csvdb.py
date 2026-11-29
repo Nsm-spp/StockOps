@@ -71,7 +71,7 @@ class LoadTest(CsvTest):
         con = self.fresh()
         p = con.execute("SELECT * FROM products WHERE sku='SKU-001'").fetchone()
         self.assertEqual((p["barcode"], p["pack"], p["vol"], p["tmin"], p["tmax"], p["shelf"], p["fefo"], p["qc"], p["abc"]),
-                         ("8935217401012", 12, 0.016, 2, 6, 30, 10, 1, "A"))
+                         ("8935217401017", 30, 0.045, 15, 30, 240, 80, 0, "A"))
         self.assertEqual(con.execute("SELECT COUNT(*) FROM products WHERE barcode IS NULL").fetchone()[0], 0)
 
     def test_xuat_roi_nap_lai_giong_het(self):
@@ -127,7 +127,8 @@ class FixTest(CsvTest):
     def test_sua_ton_trong_csv_thi_tu_can_so(self):
         def more(rs):
             i = rs[0].index("qty")
-            rs[1][i] = str(int(rs[1][i]) + 5)
+            r = next(r for r in rs[1:] if int(r[i]) > 0)   # lô còn hàng (lô hết hàng tăng lại sẽ đè ô của lô khác)
+            r[i] = str(int(r[i]) + 5)
         self.edit("batches.csv", more)
         con = self.fresh()
         self.assertEqual(core.ledger_gaps(con), [])
@@ -157,10 +158,13 @@ class ErrorTest(CsvTest):
 
     def test_trung_sku(self):
         self.edit("products.csv", lambda rs: rs.append(list(rs[1])))
-        self.bad(r"products\.csv dòng 37: trùng")
+        self.bad(r"products\.csv dòng 12: trùng")
 
     def test_o_ke_ngoai_khu(self):
-        self.edit("batches.csv", lambda rs: rs[1].__setitem__(rs[0].index("bin"), "999"))
+        def far(rs):
+            r = next(r for r in rs[1:] if int(r[rs[0].index("qty")]) > 0)   # chỉ lô còn hàng mới bị kiểm ô kệ
+            r[rs[0].index("bin")] = "999"
+        self.edit("batches.csv", far)
         self.bad(r"chỉ có ô 1\.\.")
 
     def test_so_sai_kieu(self):

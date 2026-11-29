@@ -19,3 +19,4 @@ logs/
 .live
 # Kết quả chạy bộ chấm điểm Kvis (mỗi máy, mỗi model 1 file)
 tests/ai_eval/results-*.json
+Agent.md

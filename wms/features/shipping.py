@@ -97,10 +97,12 @@ def api_outbound_board():
     }
 
     # Toàn bộ đơn đã soạn trở đi (phục vụ tương thích & tra cứu lịch sử giao)
+    view = request.args.get("view", "active")
+    order_status_sql = "" if view == "history" else "AND s.status IN ('picked', 'shipping')"
     all_orders = rows(
         con,
-        """SELECT s.*, p.sku, p.name, p.storage, p.price FROM sos s JOIN products p ON p.id=s.product_id
-           WHERE s.status NOT IN ('new', 'cancelled') ORDER BY s.id DESC""",
+        f"""SELECT s.*, p.sku, p.name, p.storage, p.price FROM sos s JOIN products p ON p.id=s.product_id
+           WHERE s.status NOT IN ('new', 'cancelled') {order_status_sql} ORDER BY s.id DESC""",
     )
     con.close()
     return jsonify(
