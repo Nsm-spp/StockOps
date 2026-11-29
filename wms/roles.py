@@ -33,6 +33,7 @@ PERMS = {
     "so.ship": ("Chọn xe và xuất kho", {"admin", "shipping"}, {"POST /api/orders/<int:so_id>/ship"}),
     "so.deliver": ("Xác nhận đã giao", {"admin", "shipping"}, {"POST /api/orders/<int:so_id>/deliver"}),
     "ana.view": ("Xem trang Phân tích", {"admin"}, {"GET /api/analytics"}),
+    "vision.scan": ("Quét ảnh nhận diện SKU (CV)", ALL, {"GET /api/vision/status", "POST /api/vision/scan"}),
 }
 PUBLIC = {"GET /api/me", "POST /api/login", "POST /api/logout"}   # API không cần đăng nhập
 ANY = {"POST /api/password"}   # API chỉ cần đăng nhập, role nào cũng được
