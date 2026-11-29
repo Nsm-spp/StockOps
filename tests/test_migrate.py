@@ -53,6 +53,12 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], self.top)
         con.close()
 
+    def test_so_migration_lien_mach(self):
+        # migrate() bỏ qua mọi file có số <= user_version: 2 nhánh cùng lấy 1 số, hoặc nhảy cóc số
+        # rồi gộp file số nhỏ hơn vào sau, thì database đã chạy số lớn sẽ không bao giờ chạy file đó
+        nums = [int(f.name[:3]) for f in sorted(DIR.glob("[0-9][0-9][0-9]_*.sql"))]
+        self.assertEqual(nums, list(range(1, len(nums) + 1)), "số migration phải liền mạch 001..N, không trùng")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,3 +17,5 @@ exports/
 logs/
 # Đánh dấu thư mục chạy thật (E:\StockOps-live), capnhat.ps1 kiểm file này
 .live
+# Kết quả chạy bộ chấm điểm Kvis (mỗi máy, mỗi model 1 file)
+tests/ai_eval/results-*.json
