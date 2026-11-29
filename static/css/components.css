@@ -15,6 +15,7 @@
 .btn.red:hover { background: #982222; }
 .btn.sm { min-height: 32px; padding: 4px 12px; font-size: .8125rem; }
 a.btn { text-decoration: none; }
+.btn[hidden] { display: none; }   /* display của .btn đè lên hidden, phải ẩn lại (vd nút Chụp khi chưa bật camera) */
 
 /* ----- Thẻ ----- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin-bottom: 16px; }
