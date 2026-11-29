@@ -1,11 +1,13 @@
 ﻿name,channel,min_shelf_pct,route_zone,unload_min
 Siêu thị An Phú,sieuthi,65,Q1,40
-Siêu thị Phú Thịnh,sieuthi,65,Q7,35
-Đại lý Hòa Bình,daily,50,Q3,25
+Siêu thị Coop Q7,sieuthi,65,Q7,40
+Siêu thị Mega Thủ Đức,sieuthi,65,ThuDuc,40
+Siêu thị Emart Bình Thạnh,sieuthi,65,BinhThanh,40
+Đại lý Hòa Bình,daily,50,Q3,20
 Nhà hàng Biển Xanh,daily,50,Q1,20
-Bếp ăn Công ty Tân Tiến,daily,50,ThuDuc,20
-Mỹ phẩm Hoa Mai,daily,50,BinhThanh,15
+Mỹ phẩm Hoa Mai,daily,50,BinhThanh,20
+Đại lý Thực phẩm Phú Mỹ,daily,50,Q7,20
+Căn tin Khu Công Nghệ Cao,daily,50,ThuDuc,20
 Tạp hóa Minh Tâm,taphoa,40,Q1,10
-Tạp hóa Cô Ba,taphoa,40,BinhThanh,10
 Cửa hàng Bình Minh,taphoa,40,Q3,10
-Cửa hàng tiện lợi Sao Mai,taphoa,40,Q3,10
+Tạp hóa Thanh Đa,taphoa,40,BinhThanh,10

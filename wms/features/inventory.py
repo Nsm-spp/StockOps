@@ -2,7 +2,7 @@
 import csv
 import io
 
-from flask import Blueprint, Response, jsonify
+from flask import Blueprint, Response, jsonify, request
 
 from ..core import (approve_count, audit, do_adjust, end_transfer, open_count, run, set_quality, shelf_pct,
                     start_transfer)
@@ -25,10 +25,12 @@ def api_inv():
     )
     for b in out:
         b["shelf_pct"] = shelf_pct(b["exp"], b["shelf_days"])
+    tx_view = request.args.get("tx_view", "recent")
+    tx_limit = "" if tx_view == "history" else "LIMIT 20"
     txs = rows(
         con,
-        """SELECT t.*, p.sku FROM txs t JOIN products p ON p.id=t.product_id
-           ORDER BY t.id DESC LIMIT 20""",
+        f"""SELECT t.*, p.sku FROM txs t JOIN products p ON p.id=t.product_id
+           ORDER BY t.id DESC {tx_limit}""",
     )
     zs = rows(con, "SELECT * FROM zones ORDER BY code")
     trs = rows(con, "SELECT * FROM transfers ORDER BY id DESC LIMIT 20")

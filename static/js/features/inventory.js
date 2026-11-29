@@ -6,6 +6,7 @@ let inv = null;
 let intel = null;
 let prods = [];
 let slotRes = null;
+let showAllLots = false;
 
 const QC_TAG = { ok: ["Đạt QC", "ok"], hold: ["Chờ kiểm (Hold)", "warn"], quarantine: ["Cách ly QC", "bad"] };
 const CNT_TAG = {
@@ -14,6 +15,7 @@ const CNT_TAG = {
 };
 
 function invTab(t) { tab = t; window.route(); }
+function invToggleLots() { showAllLots = !showAllLots; window.route(); }
 
 function invAdj(id) {
   const b = inv.batches.find((x) => x.id === id);
@@ -64,7 +66,7 @@ function invCreatePo(pid, qty, sku) {
   ], (v) => api("/pos/reorder", "POST", { ...v, product_id: pid }), "Duyệt & tạo PO");
 }
 
-Object.assign(window, { invTab, invAdj, invQc, invTransferModal, runSlotSuggest, invCountSubmit, invCreatePo });
+Object.assign(window, { invTab, invToggleLots, invAdj, invQc, invTransferModal, runSlotSuggest, invCountSubmit, invCreatePo });
 
 async function render() {
   [inv, intel, prods] = await Promise.all([api("/inventory"), api("/storage/intel"), api("/products")]);
@@ -79,7 +81,8 @@ async function render() {
 
   let bodyHtml = "";
   if (tab === "lots") {
-    const lotsRows = inv.batches.map((b) => {
+    const visibleBatches = showAllLots ? inv.batches : inv.batches.slice(0, 40);
+    const lotsRows = visibleBatches.map((b) => {
       const [qlb, qcls] = QC_TAG[b.q_status] || [b.q_status, ""];
       const acts = can("inv.adjust") ? `<div class="tools" style="justify-content:flex-end">
         <button class="btn sm ghost" onclick="invTransferModal(${b.id})" ${b.locked ? "disabled" : ""}>Chuyển vị trí</button>
@@ -108,7 +111,7 @@ async function render() {
       <td>${esc(t.who || "Hệ thống")}</td></tr>`).join("");
 
     bodyHtml = `${envWarns.length ? `<div class="callout bad"><b>Cảnh báo môi trường bảo quản:</b> ${envWarns.map((z) => `${esc(z.name)} đang ${z.temp}°C (chuẩn ${z.tmin}..${z.tmax}°C)`).join(" · ")}. Hãy kiểm tra và dùng nút <b>QC</b> chuyển các lô bị ảnh hưởng sang trạng thái Chờ kiểm (Hold).</div>` : ""}
-      <div class="card"><h2>Tồn kho theo lô & Trạng thái chất lượng</h2>${table(["Sản phẩm", "Lô", "Hạn dùng", "Chất lượng", "Vị trí", "Thực có*", "Đã giữ*", "Khả dụng*", ""], lotsRows)}</div>
+      <div class="card"><div class="head card-head"><h2>Tồn kho theo lô & Trạng thái chất lượng</h2>${inv.batches.length > 40 ? `<button class="btn sm ghost" onclick="invToggleLots()">${showAllLots ? "Thu gọn" : `Xem tất cả ${inv.batches.length} lô`}</button>` : ""}</div>${table(["Sản phẩm", "Lô", "Hạn dùng", "Chất lượng", "Vị trí", "Thực có*", "Đã giữ*", "Khả dụng*", ""], lotsRows)}${!showAllLots && inv.batches.length > 40 ? `<p class="sub">Đang hiển thị 40 lô gần hạn nhất.</p>` : ""}</div>
       <div class="card"><h2>Lệnh điều chuyển giữa vị trí / khu (Xác nhận 2 đầu)</h2>${table(["Thời gian", "Lô hàng", "Nguồn → Đích", "Trạng thái", ""], trRows)}</div>
       <div class="card"><h2>Lịch sử giao dịch kho</h2>${table(["Thời gian", "Loại", "SKU", "Lô", "SL*", "Ghi chú", "Người làm"], hist)}</div>`;
   } else if (tab === "slot") {

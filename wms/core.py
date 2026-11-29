@@ -236,10 +236,11 @@ def do_pick(con, so_id):
             break
         take = min(need, b["av"])
         con.execute("UPDATE batches SET reserved=reserved+? WHERE id=?", (take, b["id"]))
-        con.execute("INSERT INTO picks (so_id,batch_id,qty) VALUES (?,?,?)", (so_id, b["id"], take))
+        con.execute("INSERT INTO picks (so_id,batch_id,qty,picked_qty) VALUES (?,?,?,?)", (so_id, b["id"], take, take))
         picked.append(f"{b['batch_no']}({take})")
         need -= take
-    con.execute("UPDATE sos SET status='picked', staged_at=?, audit_status='pending' WHERE id=?", (now_iso(), so_id))
+    con.execute("UPDATE sos SET status='picked', pack_status='waiting_pack', pick_started_at=COALESCE(pick_started_at, ?), staged_at=?, audit_status='pending' WHERE id=?",
+                (now_iso(), now_iso(), so_id))
     audit(con, "picking", "Soạn hàng FEFO", so["so_no"], f"Đã giữ {so['qty']} thùng cho {so['customer']}: {', '.join(picked)}")
 
 
@@ -258,7 +259,9 @@ def do_unpick(con, so_id):
         raise ValueError("Chỉ soạn lại được đơn đã soạn và chưa xuất kho")
     release(con, so_id)
     # đơn về 'new' thì phải đối chiếu 3 chiều lại từ đầu, và rời chuyến xe đã ghép (nếu có)
-    con.execute("UPDATE sos SET status='new', audit_status='pending', trip_id=NULL, staged_at=NULL WHERE id=?", (so_id,))
+    con.execute("""UPDATE sos SET status='new', pack_status='waiting_pick', pick_list_id=NULL, tote_code=NULL,
+                   pack_material=NULL, pack_weight_kg=NULL, tracking_code=NULL, pick_started_at=NULL, packed_at=NULL,
+                   audit_status='pending', trip_id=NULL, staged_at=NULL WHERE id=?""", (so_id,))
 
 
 def do_cancel(con, so_id):
@@ -684,6 +687,213 @@ def approve_count(con, cid, reject=False):
     con.execute("UPDATE cycle_counts SET status='approved', approved_by=? WHERE id=?", (un, cid))
     audit(con, "storage", "Phê duyệt kiểm kê", c["batch_no"],
           f"Lệch {c['variance']:+d} thùng (đếm {c['q_physical']}, hệ thống lúc chốt {c['q_system']}), cấp duyệt: {c['approval_level']}")
+
+
+# ---------- Nhóm 3: Pick List, Quét tại kệ, Báo sự cố & Bàn đóng gói ----------
+def create_pick_list(con, so_ids, method, assignee, zone_filter=""):
+    """CV1: Gom đơn tạo lệnh lấy hàng (single/batch/zone), chọn lô FEFO và gán Picker."""
+    if method not in ("single", "batch", "zone"):
+        raise ValueError("Phương thức lấy hàng phải là single, batch hoặc zone")
+    if not assignee:
+        raise ValueError("Cần chọn nhân viên phụ trách (Picker)")
+    ids = [int(x) for x in (so_ids or [])]
+    if not ids:
+        raise ValueError("Cần chọn ít nhất 1 đơn hàng để tạo Pick List")
+
+    n = con.execute("SELECT COUNT(*) FROM pick_lists").fetchone()[0]
+    pick_no = f"PL-{n + 1:04d}"
+    ts = now_iso()
+    un = actor()[0]
+    cur = con.execute(
+        "INSERT INTO pick_lists (pick_no,method,assignee,zone_filter,status,created_by,created_at) VALUES (?,?,?,?,?,?,?)",
+        (pick_no, method, assignee, zone_filter or None, "picking", un, ts),
+    )
+    pl_id = cur.lastrowid
+
+    for sid in ids:
+        so = con.execute("SELECT status, so_no FROM sos WHERE id=?", (sid,)).fetchone()
+        if not so or so["status"] != "new":
+            raise ValueError(f"Đơn #{sid} không ở trạng thái Chờ soạn hàng")
+        do_pick(con, sid)
+        con.execute("UPDATE picks SET picked_qty=0 WHERE so_id=? AND released=0", (sid,))
+        con.execute("UPDATE sos SET pack_status='picking', pick_list_id=?, tote_code=?, pick_started_at=? WHERE id=?",
+                    (pl_id, f"TOTE-{sid:02d}", ts, sid))
+    audit(con, "picking", "Tạo Pick List", pick_no, f"Phương thức {method}, giao {assignee} ({len(ids)} đơn)")
+    return {"pick_list_id": pl_id, "pick_no": pick_no}
+
+
+def _match_bin(input_code, zone, bin_no):
+    """Khớp mã vạch kệ dạng 'DRY-04' hoặc 'Z01-...-B04' hoặc số ô."""
+    s = (input_code or "").strip().upper()
+    if not s:
+        return False
+    std = f"{zone}-{bin_no:02d}".upper()
+    if s == std or s == f"{zone}{bin_no:02d}".upper():
+        return True
+    return s.endswith(f"-B{bin_no:02d}") or s == str(bin_no)
+
+
+def scan_pick_stop(con, pl_id, pick_id, bin_code, sku_code, qty):
+    """CV2: Quét xác nhận Bin Barcode + SKU Barcode tại kệ và cập nhật số lượng thực lấy."""
+    row = con.execute(
+        """SELECT k.*, s.pick_list_id, s.so_no, p.sku, COALESCE(p.barcode, '') AS barcode,
+                  b.zone, b.bin, b.batch_no
+           FROM picks k JOIN sos s ON s.id=k.so_id
+           JOIN products p ON p.id=s.product_id JOIN batches b ON b.id=k.batch_id
+           WHERE k.id=? AND k.released=0""",
+        (pick_id,),
+    ).fetchone()
+    if not row or row["pick_list_id"] != pl_id:
+        raise ValueError("Không tìm thấy chặng lấy hàng trong Pick List")
+    if not _match_bin(bin_code, row["zone"], row["bin"]):
+        raise ValueError(f"Quét nhầm kệ! Yêu cầu vị trí {row['zone']}-{row['bin']:02d}")
+    sc = (sku_code or "").strip().upper()
+    if not sc or (sc != row["sku"].upper() and sc != row["barcode"].upper() and row["sku"].upper() not in sc):
+        raise ValueError(f"Quét nhầm sản phẩm! Yêu cầu mã {row['sku']}")
+    rem = row["qty"] - row["picked_qty"]
+    if qty <= 0 or qty > rem:
+        raise ValueError(f"Số lượng xác nhận phải từ 1 đến {rem}")
+
+    con.execute("UPDATE picks SET picked_qty=picked_qty+? WHERE id=?", (qty, pick_id))
+    # Kiểm tra đơn này đã lấy xong toàn bộ chặng chưa -> chuyển sang Chờ đóng gói
+    left_so = con.execute("SELECT COUNT(*) FROM picks WHERE so_id=? AND released=0 AND picked_qty<qty", (row["so_id"],)).fetchone()[0]
+    if left_so == 0:
+        con.execute("UPDATE sos SET pack_status='waiting_pack' WHERE id=?", (row["so_id"],))
+    # Kiểm tra cả Pick List đã lấy xong chưa
+    left_pl = con.execute(
+        """SELECT COUNT(*) FROM picks k JOIN sos s ON s.id=k.so_id
+           WHERE s.pick_list_id=? AND k.released=0 AND k.picked_qty<k.qty""",
+        (pl_id,),
+    ).fetchone()[0]
+    if left_pl == 0:
+        con.execute("UPDATE pick_lists SET status='completed', completed_at=? WHERE id=?", (now_iso(), pl_id))
+    audit(con, "picking", "Quét lấy hàng tại kệ", row["so_no"], f"Kệ {row['zone']}-{row['bin']:02d}: +{qty} {row['sku']} ({row['batch_no']})")
+    return {"so_done": left_so == 0, "pl_done": left_pl == 0}
+
+
+def report_picking_issue(con, pl_id, pick_id, reason, actual_qty):
+    """CV2: Báo cáo sự cố tại kệ (hết hàng/hỏng/sai vị trí), báo Storage kiểm kê và điều hướng kệ dự phòng."""
+    row = con.execute(
+        """SELECT k.*, s.pick_list_id, s.so_no, s.product_id, b.zone, b.bin, b.batch_no, p.sku
+           FROM picks k JOIN sos s ON s.id=k.so_id
+           JOIN batches b ON b.id=k.batch_id JOIN products p ON p.id=s.product_id
+           WHERE k.id=? AND k.released=0""",
+        (pick_id,),
+    ).fetchone()
+    if not row:
+        raise ValueError("Không tìm thấy dòng lấy hàng")
+    if actual_qty < 0 or actual_qty >= row["qty"]:
+        raise ValueError("Số lượng thực tế phải nhỏ hơn số lượng yêu cầu")
+
+    missing = row["qty"] - actual_qty
+    # Tìm lô dự phòng ở kệ khác còn đủ phần thiếu
+    alt = con.execute(
+        """SELECT id, batch_no, zone, bin, qty - reserved AS av FROM batches
+           WHERE product_id=? AND id!=? AND exp>=? AND qty-reserved>=? AND q_status='ok' AND locked=0
+           ORDER BY exp, id LIMIT 1""",
+        (row["product_id"], row["batch_id"], day(), missing),
+    ).fetchone()
+
+    un = actor()[0]
+    con.execute(
+        """INSERT INTO picking_issues (pick_list_id,so_id,batch_id,zone,bin,reason,expected_qty,actual_qty,reassigned_batch_id,status,created_by,created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (pl_id, row["so_id"], row["batch_id"], row["zone"], row["bin"], reason or "Hết hàng tại kệ",
+         row["qty"], actual_qty, alt["id"] if alt else None, "resolved" if alt else "open", un, now_iso()),
+    )
+
+    if alt:
+        # Điều chỉnh pick cũ về actual_qty (nếu =0 thì release) và tạo pick mới sang lô dự phòng
+        con.execute("UPDATE batches SET reserved=reserved-? WHERE id=?", (missing, row["batch_id"]))
+        if actual_qty > 0:
+            con.execute("UPDATE picks SET qty=?, picked_qty=?, issue_reason=? WHERE id=?", (actual_qty, actual_qty, reason, pick_id))
+        else:
+            con.execute("UPDATE picks SET released=1, issue_reason=? WHERE id=?", (reason, pick_id))
+        con.execute("UPDATE batches SET reserved=reserved+? WHERE id=?", (missing, alt["id"]))
+        con.execute("INSERT INTO picks (so_id,batch_id,qty,picked_qty) VALUES (?,?,?,0)", (row["so_id"], alt["id"], missing))
+        alt_spot = f"{alt['zone']}-{alt['bin']:02d}"
+        msg = f"Đã điều hướng {missing} {row['sku']} sang kệ dự phòng {alt_spot} (lô {alt['batch_no']})"
+    else:
+        con.execute("UPDATE picks SET issue_reason=? WHERE id=?", (reason, pick_id))
+        con.execute("UPDATE sos SET pack_status='issue' WHERE id=?", (row["so_id"],))
+        if pl_id:
+            con.execute("UPDATE pick_lists SET status='issue' WHERE id=?", (pl_id,))
+        alt_spot = None
+        msg = f"Không còn kệ dự phòng cho {missing} {row['sku']} — đơn chuyển sang trạng thái Báo lỗi"
+
+    notify_team(con, "storage", f"Sự cố tại kệ {row['zone']}-{row['bin']:02d} ({row['sku']}): {reason}. Cần kiểm kê lại.", row["so_no"])
+    audit(con, "picking", "Báo sự cố tại kệ", row["so_no"], msg)
+    return {"reassigned_spot": alt_spot, "message": msg}
+
+
+def verify_pack_item(con, so_id, sku_code="", qty=1, qc_fail=False, note=""):
+    """CV3: Scan-to-Verify từng món tại Bàn đóng gói hoặc Báo lỗi QC để Picker đổi hàng."""
+    so = con.execute(
+        """SELECT s.*, p.sku, COALESCE(p.barcode, '') AS barcode
+           FROM sos s JOIN products p ON p.id=s.product_id WHERE s.id=?""",
+        (so_id,),
+    ).fetchone()
+    if not so or so["status"] != "picked":
+        raise ValueError("Đơn không ở trạng thái có thể đóng gói")
+
+    if qc_fail:
+        con.execute("UPDATE sos SET pack_status='issue', audit_note=? WHERE id=?", (note or "Packer báo lỗi QC ngoại quan", so_id))
+        con.execute(
+            """INSERT INTO picking_issues (pick_list_id,so_id,reason,expected_qty,actual_qty,status,created_by,created_at)
+               VALUES (?,?,?,?,0,'open',?,?)""",
+            (so["pick_list_id"], so_id, note or "Lỗi ngoại quan tại bàn đóng gói (QC)", so["qty"], actor()[0], now_iso()),
+        )
+        audit(con, "picking", "Báo lỗi QC tại đóng gói", so["so_no"], note or "Yêu cầu Picker đổi hàng")
+        return {"qc_fail": True}
+
+    sc = (sku_code or "").strip().upper()
+    if not sc or (sc != so["sku"].upper() and sc != so["barcode"].upper() and so["sku"].upper() not in sc):
+        raise ValueError(f"CẢNH BÁO ĐỎ: Quét nhầm sản phẩm! Đơn {so['so_no']} yêu cầu {so['sku']}")
+
+    pks = rows(con, "SELECT id, qty, verified_qty FROM picks WHERE so_id=? AND released=0 ORDER BY id", (so_id,))
+    rem_tot = sum(k["qty"] - k["verified_qty"] for k in pks)
+    if qty <= 0 or qty > rem_tot:
+        raise ValueError(f"CẢNH BÁO ĐỎ: Quét vượt quá số lượng đơn hàng (còn thiếu {rem_tot})")
+
+    left = qty
+    for k in pks:
+        if left == 0:
+            break
+        take = min(left, k["qty"] - k["verified_qty"])
+        if take > 0:
+            con.execute("UPDATE picks SET verified_qty=verified_qty+? WHERE id=?", (take, k["id"]))
+            left -= take
+    con.execute("UPDATE sos SET pack_status='packing' WHERE id=?", (so_id,))
+    verified_now = sum(k["verified_qty"] for k in pks) + qty
+    return {"verified": verified_now, "total": so["qty"], "done": verified_now == so["qty"]}
+
+
+def complete_packing(con, so_id, material_code, weight_kg, tracking_code):
+    """CV4: Trừ vật tư đóng gói, lưu cân nặng & quét vận đơn chốt Hoàn tất đóng gói."""
+    so = con.execute("SELECT * FROM sos WHERE id=?", (so_id,)).fetchone()
+    if not so or so["status"] != "picked":
+        raise ValueError("Đơn chưa ở trạng thái đóng gói")
+    pks = rows(con, "SELECT qty, verified_qty FROM picks WHERE so_id=? AND released=0", (so_id,))
+    if not pks or any(k["verified_qty"] < k["qty"] for k in pks):
+        raise ValueError("Chưa quét đối chiếu đủ 100% sản phẩm trong đơn")
+    if not tracking_code:
+        raise ValueError("Cần quét lại mã vạch vận đơn vừa in để xác nhận")
+    if weight_kg <= 0:
+        raise ValueError("Trọng lượng sau đóng gói phải > 0 kg")
+
+    mat = con.execute("SELECT * FROM pack_materials WHERE code=?", (material_code,)).fetchone()
+    if not mat:
+        raise ValueError("Vật tư đóng gói không hợp lệ")
+    if mat["stock"] <= 0:
+        raise ValueError(f"Vật tư {mat['name']} đã hết tồn kho")
+    con.execute("UPDATE pack_materials SET stock=stock-1 WHERE id=?", (mat["id"],))
+    con.execute(
+        """UPDATE sos SET pack_status='packed', pack_material=?, pack_weight_kg=?, tracking_code=?, packed_at=?
+           WHERE id=?""",
+        (material_code, weight_kg, tracking_code, now_iso(), so_id),
+    )
+    audit(con, "picking", "Hoàn tất đóng gói", so["so_no"], f"Vật tư {material_code}, {weight_kg}kg, Vận đơn {tracking_code}")
+    return {"tracking_code": tracking_code}
 
 
 def ledger_gaps(con):

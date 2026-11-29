@@ -21,6 +21,7 @@ class IngestClient:
         self.endpoint = endpoint
         self.enabled = bool(enabled)
         self.timeout = timeout
+        self._session = requests.Session()
 
         self.sent_batches = 0
         self.sent_records = 0
@@ -88,7 +89,7 @@ class IngestClient:
 
         count = len(payload.get("readings", [])) if isinstance(payload, dict) else 1
         try:
-            res = requests.post(url, json=payload, headers=headers, timeout=timeout)
+            res = self._session.post(url, json=payload, headers=headers, timeout=timeout)
             ok = 200 <= res.status_code < 300
             err = "" if ok else f"HTTP {res.status_code}: {res.text[:160]}"
             status = res.status_code

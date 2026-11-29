@@ -1,0 +1,1 @@
+﻿{"version":"0.0.1","configurations":[{"name":"stockops-gia-live","runtimeExecutable":"E:/RANDOM/StockOps/.venv/Scripts/python.exe","runtimeArgs":["-c","import os,sys,runpy; os.chdir('E:/RANDOM/StockOps/.worktrees/mophong'); sys.path.insert(0, os.getcwd()); runpy.run_path('app.py', run_name='__main__')"],"port":5003,"autoPort":false}]}

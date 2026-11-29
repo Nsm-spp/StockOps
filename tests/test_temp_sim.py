@@ -106,10 +106,10 @@ class IngestClientTest(unittest.TestCase):
         # Windows: requests tới "localhost" thử IPv6 trước, Flask chỉ nghe IPv4 -> mỗi lần gửi mất ~2 giây
         from sims.common.client import IngestClient
         c = IngestClient(base_url="http://localhost:5001", enabled=True)
-        with patch("sims.common.client.requests.post") as mp:
+        with patch("sims.common.client.requests.Session.post") as mp:
             mp.return_value.status_code = 200
             c.send({"readings": []})
-        self.assertTrue(mp.call_args[0][0].startswith("http://127.0.0.1:5001/"))
+        self.assertTrue(mp.call_args.args[0].startswith("http://127.0.0.1:5001/"))
 
     def test_offer_khong_cho_mang_va_chi_gui_ban_moi_nhat(self):
         import threading
@@ -124,7 +124,7 @@ class IngestClientTest(unittest.TestCase):
             return r
 
         c = IngestClient(enabled=True)
-        with patch("sims.common.client.requests.post", side_effect=slow):
+        with patch("sims.common.client.requests.Session.post", side_effect=slow):
             t = time.perf_counter()
             for n in range(5):
                 c.offer({"n": n, "readings": []})
@@ -160,7 +160,7 @@ class TempSimAppTest(unittest.TestCase):
         self.assertTrue(chl["compressor_fault"])
 
     def test_push_http_khong_phu_thuoc_wms(self):
-        with patch("sims.common.client.requests.post") as mock_post:
+        with patch("sims.common.client.requests.Session.post") as mock_post:
             mock_post.return_value.status_code = 200
             mock_post.return_value.text = "ok"
             r = self.cli.post("/api/sim/target", json={

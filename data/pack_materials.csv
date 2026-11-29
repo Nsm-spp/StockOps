@@ -1,0 +1,6 @@
+code,name,dims,max_kg,for_cold,for_fragile,stock,min_stock
+BOX-S,Thùng Carton loại S (tiêu chuẩn),20x15x10cm,10,0,0,180,30
+BOX-M,Thùng Carton loại M + Xốp chống sốc,35x25x20cm,25,0,1,120,25
+BOX-L,Thùng Carton loại L (hàng cồng kềnh),50x40x35cm,45,0,1,75,15
+ICE-BOX,Thùng xốp giữ nhiệt + Đá gel,40x30x30cm,30,1,1,90,20
+BAG-STD,Túi niêm phong chống ẩm,30x40cm,5,0,0,260,50

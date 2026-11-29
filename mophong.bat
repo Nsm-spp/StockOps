@@ -28,17 +28,20 @@ if "%KEY%"=="" (
   echo Thieu INGEST_KEY trong .env: StockOps se tu choi du lieu cua temp_sim.
   pause & exit /b 1
 )
-if not "%URL%"=="http://localhost:%PORT%" (
-  echo Canh bao: temp_sim se gui toi %URL% nhung StockOps dev chay o cong %PORT%.
-  echo Sua STOCKOPS_URL trong .env thanh http://localhost:%PORT% de gui vao ban dev.
-  pause
-)
+set LOCAL_TARGET=0
+if /i "%URL%"=="http://localhost:%PORT%" set LOCAL_TARGET=1
+if /i "%URL%"=="http://127.0.0.1:%PORT%" set LOCAL_TARGET=1
+if "%LOCAL_TARGET%"=="0" echo temp_sim se gui toi ban StockOps ben ngoai: %URL%
 
 rem Cổng nào đã có server chạy thì không mở thêm (tránh lỗi trùng cổng khi bấm đúp 2 lần)
-netstat -ano | findstr /r /c:":%PORT% .*LISTENING" >nul && (
-  echo StockOps da chay san o cong %PORT%.
-) || (
-  start "StockOps dev - cong %PORT%" .venv\Scripts\python.exe app.py
+if "%LOCAL_TARGET%"=="1" (
+  netstat -ano | findstr /r /c:":%PORT% .*LISTENING" >nul && (
+    echo StockOps da chay san o cong %PORT%.
+  ) || (
+    start "StockOps dev - cong %PORT%" .venv\Scripts\python.exe app.py
+  )
+) else (
+  echo Bo qua StockOps dev; simulator dang ket noi toi target ben ngoai.
 )
 netstat -ano | findstr /r /c:":5101 .*LISTENING" >nul && (
   echo temp_sim da chay san o cong 5101. Muon doc lai .env thi dong cua so temp_sim roi chay lai file nay.
@@ -49,5 +52,10 @@ netstat -ano | findstr /r /c:":5101 .*LISTENING" >nul && (
 echo Doi server khoi dong (khoang 8 giay) ...
 ping -n 9 127.0.0.1 >nul
 start "" http://localhost:5101
-start "" http://localhost:%PORT%
-echo Xong. temp_sim: http://localhost:5101   StockOps: http://localhost:%PORT%
+if "%LOCAL_TARGET%"=="1" (
+  start "" http://localhost:%PORT%
+  echo Xong. temp_sim: http://localhost:5101   StockOps: http://localhost:%PORT%
+) else (
+  start "" "%URL%"
+  echo Xong. temp_sim: http://localhost:5101   StockOps live: %URL%
+)

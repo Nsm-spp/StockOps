@@ -31,6 +31,10 @@ def create_app(start_worker=True, tick_sec=0.25):   # 4 nhịp/giây: số và �
     stockops_url = os.getenv("STOCKOPS_URL", "http://localhost:5000")
     ingest_key = os.getenv("INGEST_KEY", "")
     push_on = os.getenv("TEMP_SIM_PUSH", "0") == "1"
+    try:
+        ingest_timeout = max(1.0, min(30.0, float(os.getenv("TEMP_SIM_INGEST_TIMEOUT", "2.5"))))
+    except ValueError:
+        ingest_timeout = 2.5
 
     clock = SimClock(speed=60, tz_offset=tz_offset)
     sim = WarehouseThermalSim()
@@ -39,6 +43,7 @@ def create_app(start_worker=True, tick_sec=0.25):   # 4 nhịp/giây: số và �
         ingest_key=ingest_key,
         endpoint="/api/ingest/sensor",
         enabled=push_on,
+        timeout=ingest_timeout,
     )
 
     # Khởi tạo vài điểm dữ liệu ban đầu để biểu đồ có sẵn đường nền khi mở trang

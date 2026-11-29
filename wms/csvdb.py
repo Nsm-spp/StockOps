@@ -23,11 +23,11 @@ from .db import ROOT, day, log, rows, today
 DATA = ROOT / "data"        # bộ dữ liệu mẫu, nạp khi reset
 BASE = "ngay_goc.txt"       # file ghi ngày gốc của bộ CSV
 # Thứ tự nạp: bảng được trỏ tới nạp trước (khu, sản phẩm trước lô; lô, đơn trước picks, txs)
-TABLES = ["zones", "products", "vehicles", "users", "customers", "batches", "pos", "sos", "picks", "txs"]
+TABLES = ["zones", "products", "vehicles", "users", "customers", "pack_materials", "batches", "pos", "sos", "picks", "txs"]
 # Cột không có trong CSV. batches.locked và sos.trip_id trỏ tới đợt kiểm kê / chuyến xe đang chạy, mà các bảng
 # vận hành (cycle_counts, transfers, trips, audit_logs, team_messages, dock_rejections) không phải dữ liệu mẫu
-HIDE = {"products": {"id"}, "users": {"id", "pw_hash"}, "customers": {"id"}, "pos": {"id"}, "picks": {"id"}, "txs": {"id"},
-        "batches": {"locked"}, "sos": {"trip_id"}}
+HIDE = {"products": {"id"}, "users": {"id", "pw_hash"}, "customers": {"id"}, "pack_materials": {"id"},
+        "pos": {"id"}, "picks": {"id"}, "txs": {"id"}, "batches": {"locked"}, "sos": {"trip_id"}}
 DATES = {"batches": {"exp", "received_at"}, "pos": {"eta", "asn_exp"}, "sos": {"due", "staged_at"}, "txs": {"ts"},
          "users": {"created_at"}}   # cột ngày, được dời
 STORAGE = ("dry", "chilled", "frozen", "cosmetics")
