@@ -14,7 +14,7 @@ Chủ dự án duyệt ngày 2026-11-29: temp_sim vẫn tự gửi lên StockOps
 - `get_alerts()` thêm 1 cảnh báo mức vừa `signal:SENSOR` khi có khu trong `GONE`: không nổi, nằm ở thanh bên, nói rõ đang dùng giá trị ổn định. Có số đo lại thì khu ra khỏi `GONE`.
 - `GET /api/climate` (quyền `dash.view`, mọi role): `{zones: [{code, name, temp, hum, tmin, tmax, state: live|lost|none, rate}]}`.
 - Ô "Nhiệt độ kho" ở thanh bên (mọi role), `static/js/climate.js` hỏi 1 giây/lần khi tab đang mở; màu: trong ngưỡng / sắp vượt (vàng) / ngoài ngưỡng (đỏ) / mất tín hiệu (xám). Phát sự kiện `climate` để trang Sơ đồ kho cập nhật số tại chỗ.
-- Hồi quy giới hạn: hồ sơ ADR-024, cập nhật dòng Realtime trong `architecture.md` và `CLAUDE.md`.
+- Ghi quyết định: ADR-024, cập nhật dòng Realtime trong `architecture.md` và `CLAUDE.md`.
 
 **temp_sim**
 - 4 nhịp/giây (`tick_sec = 0.25`), gửi lên StockOps mỗi nhịp bằng luồng nền (chỉ gửi bản mới nhất), gửi tới `127.0.0.1` thay cho `localhost` (đo được: `localhost` mất ~2 giây/lần trên Windows, `127.0.0.1` ~15 ms).
