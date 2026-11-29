@@ -189,28 +189,30 @@ def reorder(con):
 
 
 def get_alerts(con):
-    """Quét dữ liệu thật để sinh cảnh báo (không lưu sẵn, luôn khớp hiện trạng)."""
+    """Quét dữ liệu thật để sinh cảnh báo (không lưu sẵn, luôn khớp hiện trạng).
+    key: mã cố định của từng sự cố (vd temp:CHL), giữ nguyên khi con số trong msg đổi,
+    để giao diện biết cảnh báo nào đã nổi lên rồi (xem static/js/alerts.js)."""
     out = []
     for z in zone_status(con):
         if not z["tmin"] <= z["temp"] <= z["tmax"]:
-            out.append({"kind": "temp", "level": "high",
+            out.append({"key": f"temp:{z['code']}", "kind": "temp", "level": "high",
                         "msg": f"{z['name']} đang {z['temp']}°C, ngoài ngưỡng {z['tmin']:g}..{z['tmax']:g}°C"})
         if z["pct"] >= 85:
-            out.append({"kind": "cap", "level": "med", "msg": f"{z['name']} đã lấp đầy {z['pct']:.0f}%"})
+            out.append({"key": f"cap:{z['code']}", "kind": "cap", "level": "med", "msg": f"{z['name']} đã lấp đầy {z['pct']:.0f}%"})
     for b in rows(con, """SELECT b.*, p.sku FROM batches b JOIN products p ON p.id=b.product_id
                           WHERE b.qty>0 AND b.exp<=? ORDER BY b.exp""", (day(NEAR),)):
         left = (date.fromisoformat(b["exp"]) - today()).days
         if left < 0:
-            out.append({"kind": "expiry", "level": "high",
+            out.append({"key": f"expiry:{b['batch_no']}", "kind": "expiry", "level": "high",
                         "msg": f"Lô {b['batch_no']} ({b['sku']}) ĐÃ HẾT HẠN {-left} ngày, còn {b['qty']} thùng"})
         else:
-            out.append({"kind": "expiry", "level": "med",
+            out.append({"key": f"expiry:{b['batch_no']}", "kind": "expiry", "level": "med",
                         "msg": f"Lô {b['batch_no']} ({b['sku']}) còn {left} ngày hết hạn"})
     for p in stock_by_sku(con):
         if p["av"] == 0:
-            out.append({"kind": "stock", "level": "high", "msg": f"{p['sku']} {p['name']} HẾT HÀNG"})
+            out.append({"key": f"stock:{p['sku']}", "kind": "stock", "level": "high", "msg": f"{p['sku']} {p['name']} HẾT HÀNG"})
         elif p["av"] < p["safety"]:
-            out.append({"kind": "stock", "level": "high" if stock_status(p["av"], p["safety"]) == "crit" else "med",
+            out.append({"key": f"stock:{p['sku']}", "kind": "stock", "level": "high" if stock_status(p["av"], p["safety"]) == "crit" else "med",
                         "msg": f"{p['sku']} còn {p['av']} thùng khả dụng, dưới tồn an toàn ({p['safety']})"})
     order = {"high": 0, "med": 1, "low": 2}
     return sorted(out, key=lambda a: order[a["level"]])

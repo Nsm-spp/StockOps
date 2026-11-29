@@ -20,6 +20,7 @@ Tên người là giả. Tài khoản mẫu không có mật khẩu sẵn; đặ
 | Chức năng | Quản trị | Nhập kho | Lưu kho | Soạn hàng | Xuất kho |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Xem Tổng quan: chỉ số, cảnh báo | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Nhận cảnh báo nổi, xem cảnh báo ở thanh bên | ✓ |  | ✓ |  |  |
 | Hỏi trợ lý Kvis | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Xem danh mục SKU | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Thêm, xóa SKU | ✓ |  |  |  |  |

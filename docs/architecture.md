@@ -9,7 +9,7 @@ Phần lớn tài liệu này là **kế hoạch**. Bảng dưới là những g
 | Phần | Đang có | Chưa có |
 |---|---|---|
 | WMS | PO → nhận hàng thành lô → đơn bán → soạn FEFO → xuất → giao; cảnh báo, KPI, gợi ý đặt hàng | — |
-| Quyền | Đăng nhập, 5 role, 18 quyền trong `wms/roles.py`; `guard()` chặn mặc định | — |
+| Quyền | Đăng nhập, 5 role, 19 quyền trong `wms/roles.py`; `guard()` chặn mặc định | — |
 | Giao diện | 8 trang JS thuần trong `static/`, kho 3D chữ U | `web/` (Next.js, tùy chọn) |
 | Kvis | Trả lời từ ảnh chụp số liệu (`prompts.snapshot`) | Tool đọc, RAG, đề xuất hành động (nhánh A) |
 | Dữ liệu ngoài | — | Cổng ingest, `sims/`, `ml/` (nhánh B) |
