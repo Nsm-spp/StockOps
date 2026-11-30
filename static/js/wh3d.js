@@ -464,10 +464,62 @@ export function mount(el, { zones, loads, flow = {} }, onPick) {
   eg.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
   scene.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: "#c3cbd7" })));
 
-  // Viền đánh dấu ô đang chọn
-  const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.15, 1.2, 1.1)), new THREE.LineBasicMaterial({ color: "#171717" }));
+  // Viền đánh dấu ô đang chọn + Cột ghim định vị nổi bật (nhìn xuyên qua dãy kệ trước để tìm hàng ở dãy sau dễ dàng)
+  const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.22, 1.26, 1.16)), new THREE.LineBasicMaterial({ color: "#1d4ed8", depthTest: false }));
+  ring.renderOrder = 8;
   ring.visible = false;
   scene.add(ring);
+
+  const pinGroup = new THREE.Group();
+  pinGroup.visible = false;
+  const pinStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 1, 8),
+    new THREE.MeshBasicMaterial({ color: "#dc2626", depthTest: false, transparent: true, opacity: 0.9 }),
+  );
+  pinStem.renderOrder = 9;
+  const pinMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true });
+  const pinSprite = new THREE.Sprite(pinMat);
+  pinSprite.center.set(0.5, 0);
+  pinSprite.renderOrder = 10;
+  pinGroup.add(pinStem, pinSprite);
+  scene.add(pinGroup);
+
+  function setPinCard(lines) {
+    if (pinMat.map) pinMat.map.dispose();
+    const c = document.createElement("canvas"), x = c.getContext("2d");
+    const f0 = "700 44px " + SANS, f1 = "500 34px " + SANS;
+    const w0 = Math.ceil(Math.max(...lines.map((t, idx) => { x.font = idx ? f1 : f0; return x.measureText(t).width; }))) + 48;
+    const h0 = 24 + lines.length * 46;
+    c.width = w0; c.height = h0 + 18;
+    x.fillStyle = "#1e3a8a"; x.strokeStyle = "#ffffff"; x.lineWidth = 6;
+    x.beginPath(); x.roundRect(3, 3, w0 - 6, h0 - 6, 16); x.fill(); x.stroke();
+    // Mũi tam giác trỏ xuống khối hàng
+    x.beginPath(); x.moveTo(w0 / 2 - 14, h0 - 4); x.lineTo(w0 / 2 + 14, h0 - 4); x.lineTo(w0 / 2, h0 + 15); x.closePath(); x.fill();
+    x.textAlign = "center"; x.textBaseline = "middle";
+    lines.forEach((t, idx) => {
+      x.font = idx ? f1 : f0;
+      x.fillStyle = idx ? "#dbeafe" : "#ffffff";
+      x.fillText(t, w0 / 2, 32 + idx * 44);
+    });
+    pinMat.map = tex(c);
+    pinMat.needsUpdate = true;
+    pinSprite.userData.aspect = w0 / (h0 + 18);
+  }
+
+  // Nhãn mã SKU nổi trên từng khối hàng (bật khi người dùng chọn "Hiện nhãn SKU 3D" hoặc khi đang lọc tìm kiếm ít kết quả)
+  const lotTags = lots.map(([l, p]) => {
+    const z = Z[l.zone];
+    const topY = z ? z.levels * LEVEL + 0.35 : p.y + 1.5;
+    const tk = card([l.shortLabel || l.key]);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tk.map, depthTest: false, transparent: true, opacity: 0.94 }));
+    sp.center.set(0.5, 0);
+    sp.position.set(p.x, p.y + 1.22, p.z);
+    sp.renderOrder = 6;
+    sp.visible = false;
+    scene.add(sp);
+    return { s: sp, card: tk, key: l.key, topY };
+  });
+  let showSkuLabels = false;
 
   // Biển đánh số các khu: xa chỉ "số · tên ngắn"; gần thêm dòng chi tiết (khu chứa: tên đầy đủ và số liệu)
   // Khu 5, 6 có số liệu luồng (role có quyền xem) thì ghi số đơn: dòng xa "5 · Soạn hàng · 3 đơn", dòng gần đủ chữ
@@ -493,6 +545,18 @@ export function mount(el, { zones, loads, flow = {} }, onPick) {
       g.s.material.map = v.map;
       const h = Math.min(Math.min(d * LK, LH) * v.k, g.w / v.a);
       g.s.scale.set(h * v.a, h, 1);
+    }
+    if (pinGroup.visible) {
+      const d = cam.position.distanceTo(pinSprite.position);
+      const h = Math.max(0.85, Math.min(d * 0.042, 2.4));
+      const asp = pinSprite.userData.aspect || 2.8;
+      pinSprite.scale.set(h * asp, h, 1);
+    }
+    for (const lt of lotTags) {
+      if (!lt.s.visible) continue;
+      const d = cam.position.distanceTo(lt.s.position);
+      const h = Math.max(0.42, Math.min(d * 0.022, 0.92));
+      lt.s.scale.set(h * lt.card.a, h, 1);
     }
   };
 
@@ -572,9 +636,11 @@ export function mount(el, { zones, loads, flow = {} }, onPick) {
     cv.style.cursor = l ? "pointer" : "grab";
     tip.hidden = !l;
     if (!l) return;
-    tip.textContent = l.tip ?? l.label;   // khu 8 (qa) không có tip riêng, dùng chữ trên bảng
-    tip.style.left = Math.min(e.clientX - r.left + 12, r.width - tip.offsetWidth - 8) + "px";
-    tip.style.top = Math.max(8, e.clientY - r.top - 32) + "px";
+    if (l.tipHtml) tip.innerHTML = l.tipHtml;
+    else tip.textContent = l.tip ?? l.label;   // khu 8 (qa) không có tip riêng, dùng chữ trên bảng
+    const tw = tip.offsetWidth || 220, th = tip.offsetHeight || 40;
+    tip.style.left = Math.max(8, Math.min(e.clientX - r.left + 14, r.width - tw - 10)) + "px";
+    tip.style.top = Math.max(8, Math.min(e.clientY - r.top - th - 10, r.height - th - 10)) + "px";
   });
   cv.addEventListener("pointerleave", () => { tip.hidden = true; });
 
@@ -587,18 +653,71 @@ export function mount(el, { zones, loads, flow = {} }, onPick) {
   };
   tint();
 
+  const refreshLotTags = (activeKeys) => {
+    const autoShow = !!activeKeys && activeKeys.size > 0 && activeKeys.size <= 24;
+    lotTags.forEach((lt, idx) => {
+      const vis = (showSkuLabels || autoShow) && !faded[idx];
+      lt.s.visible = vis;
+    });
+  };
+
+  let curFilterKeys = null;
   return {
     outside: out.length,
     // Tô màu: hàm nhận key trả về mã màu
     paint(fn) { lots.forEach(([l], i) => base[i].set(fn(l.key))); tint(); },
     // Làm mờ hàng không nằm trong danh sách; null = hiện rõ tất cả
-    dim(keys) { lots.forEach(([l], i) => { faded[i] = !!keys && !keys.has(l.key); }); tint(); },
-    // Viền ô đang chọn, đặt theo ma trận của khối hàng
+    dim(keys) {
+      curFilterKeys = keys;
+      lots.forEach(([l], i) => { faded[i] = !!keys && !keys.has(l.key); });
+      refreshLotTags(keys);
+      tint();
+    },
+    // Bật/tắt nhãn mã SKU nổi trực tiếp trên kệ 3D
+    setLabels(on) {
+      showSkuLabels = !!on;
+      refreshLotTags(curFilterKeys);
+      req();
+    },
+    // Viền & Ghim 3D nổi bật trên ô đang chọn
     select(key) {
       const i = ix[key];
       ring.visible = i !== undefined;
-      if (ring.visible) { cargo.getMatrixAt(i, m); ring.position.setFromMatrixPosition(m); }
+      pinGroup.visible = i !== undefined;
+      if (i !== undefined) {
+        const [l, p] = lots[i];
+        const z = Z[l.zone];
+        const stemTop = Math.max(p.y + 2.2, (z ? z.levels * LEVEL : 4.5) + 1.15);
+        const stemH = stemTop - (p.y + 1.15);
+        cargo.getMatrixAt(i, m);
+        ring.position.setFromMatrixPosition(m);
+        pinStem.scale.set(1, stemH, 1);
+        pinStem.position.set(p.x, p.y + 1.15 + stemH / 2, p.z);
+        pinSprite.position.set(p.x, stemTop + 0.05, p.z);
+        setPinCard(l.pinLines || [l.shortLabel || l.key]);
+      }
       req();
+    },
+    // Đưa camera bay mượt tới sát ô kệ cụ thể để quan sát trực quan
+    focusBin(key) {
+      const i = ix[key];
+      if (i === undefined) return;
+      cancelAnimationFrame(anim);
+      const [, p] = lots[i];
+      const to = new THREE.Vector3(p.x, p.y + 0.7, p.z);
+      const pos = new THREE.Vector3(p.x + 4.8, Math.max(5.5, p.y + 5.0), p.z + 9.8);
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        cam.position.copy(pos); ctl.target.copy(to); ctl.update(); req();
+        return;
+      }
+      const p0 = cam.position.clone(), t0 = ctl.target.clone(), start = performance.now();
+      const go = (now) => {
+        if (dead) return;
+        const k = Math.min(1, Math.max(0, now - start) / 480), e = 1 - (1 - k) ** 3;
+        cam.position.lerpVectors(p0, pos, e); ctl.target.lerpVectors(t0, to, e); ctl.update(); req();
+        if (k < 1) anim = requestAnimationFrame(go);
+      };
+      anim = requestAnimationFrame(go);
     },
     focus(code) {
       zoneNow = code || "";
@@ -612,6 +731,8 @@ export function mount(el, { zones, loads, flow = {} }, onPick) {
       dead = true;
       cancelAnimationFrame(raf); cancelAnimationFrame(anim);
       ro.disconnect(); ctl.dispose();
+      if (pinMat.map) pinMat.map.dispose();
+      for (const lt of lotTags) lt.card.map.dispose();
       scene.traverse((o) => {
         if (o.isInstancedMesh) o.dispose();
         if (o.geometry) o.geometry.dispose();

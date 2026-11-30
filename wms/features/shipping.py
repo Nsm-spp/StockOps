@@ -9,7 +9,7 @@ import json
 
 from flask import Blueprint, jsonify, request
 
-from ..core import audit, do_ship, get_kpis, notify_team, now_iso, release, run
+from ..core import audit, create_return_voucher, do_ship, get_kpis, list_return_vouchers, notify_team, now_iso, release, run
 from ..db import as_int, bad, body, day, db, now, rows, text
 from ..outbound_ai import (analyze_truck_temp, audit_so_3way, auto_schedule_docks, build_lifo_plan,
                            consolidate_orders, parse_order_text, staging_monitor)
@@ -25,7 +25,7 @@ def api_outbound_board():
     custs = rows(con, "SELECT * FROM customers ORDER BY name")
     vehicles = rows(con, "SELECT * FROM vehicles ORDER BY plate")
 
-    # CV1B: Hàng đợi kiểm duyệt 3 chiều cho các đơn Nhóm 3 đã soạn (status='picked')
+    # CV1B: Hàng đợi kiểm duyệt 3 chiều cho các đơn đã soạn/đóng gói (Ready to Ship)
     picked_ids = [r["id"] for r in rows(con, "SELECT id FROM sos WHERE status='picked' ORDER BY due, id")]
     ready_queue = [audit_so_3way(con, sid) for sid in picked_ids]
 
@@ -39,10 +39,17 @@ def api_outbound_board():
     for t in trips_raw:
         t_orders = rows(
             con,
-            """SELECT s.*, p.sku, p.name AS pname, p.storage, p.price, p.weight_kg, COALESCE(p.vol, 0.04) AS vol_m3, p.fragile
+            """SELECT s.*, p.sku, p.name AS pname, p.unit, p.pack, p.storage, p.price, p.weight_kg, COALESCE(p.vol, 0.04) AS vol_m3, p.fragile
                FROM sos s JOIN products p ON p.id=s.product_id WHERE s.trip_id=? ORDER BY s.due, s.id""",
             (t["id"],),
         )
+        for o in t_orders:
+            o["picks"] = rows(
+                con,
+                """SELECT k.qty, b.batch_no, b.exp, b.zone, b.bin
+                   FROM picks k JOIN batches b ON b.id=k.batch_id WHERE k.so_id=?""",
+                (o["id"],),
+            )
         veh = next((v for v in vehicles if v["plate"] == t["plate"]), vehicles[0] if vehicles else None)
         plan = None
         if t_orders and veh:
@@ -64,7 +71,7 @@ def api_outbound_board():
         tot_qty = sum(o["qty"] for o in t_orders)
         scanned = sum(o["scanned_qty"] for o in t_orders)
         trips.append({
-            **t, "orders": t_orders, "plan": plan, "temp": temp_info,
+            **t, "driver": veh["driver"] if veh else "", "orders": t_orders, "plan": plan, "temp": temp_info,
             "cargo_val": cargo_val, "tot_qty": tot_qty, "scanned_qty": scanned,
         })
 
@@ -96,18 +103,31 @@ def api_outbound_board():
         "prevented_vnd": prevented_vnd,
     }
 
-    # Toàn bộ đơn đã soạn trở đi (phục vụ tương thích & tra cứu lịch sử giao)
+    # Toàn bộ đơn đã soạn trở đi (phục vụ tương thích, tra cứu lịch sử giao & in Phiếu Xuất Kho Mẫu 02-VT)
     view = request.args.get("view", "active")
     order_status_sql = "" if view == "history" else "AND s.status IN ('picked', 'shipping')"
+    veh_map = {v["plate"]: v["driver"] for v in vehicles}
     all_orders = rows(
         con,
-        f"""SELECT s.*, p.sku, p.name, p.storage, p.price FROM sos s JOIN products p ON p.id=s.product_id
+        f"""SELECT s.*, p.sku, p.name, p.unit, p.pack, p.storage, p.price FROM sos s JOIN products p ON p.id=s.product_id
            WHERE s.status NOT IN ('new', 'cancelled') {order_status_sql} ORDER BY s.id DESC""",
     )
+    so_ids = [o["id"] for o in all_orders]
+    picks_by_so = {i: [] for i in so_ids}
+    if so_ids:
+        for pk in rows(con, f"""SELECT k.so_id, k.qty, b.batch_no, b.exp, b.zone, b.bin
+                                FROM picks k JOIN batches b ON b.id=k.batch_id
+                                WHERE k.so_id IN ({','.join('?' * len(so_ids))})""", so_ids):
+            picks_by_so[pk["so_id"]].append(pk)
+    for o in all_orders:
+        o["picks"] = picks_by_so.get(o["id"], [])
+        o["driver"] = veh_map.get(o["plate"], "")
+    cust_returns = list_return_vouchers(con, "customer_in")
     con.close()
     return jsonify(
         customers=custs, vehicles=vehicles, ready_queue=ready_queue,
         trips=trips, staging=staging, orders=all_orders,
+        returns=cust_returns,
         cost_kpi=cost_kpi, exec_kpi=exec_kpi,
     )
 
@@ -145,10 +165,15 @@ def api_outbound_audit(so_id):
         if so["status"] != "picked":
             raise ValueError("Chỉ kiểm duyệt các đơn đang ở trạng thái Đã soạn (Picked)")
         if action == "return":
-            # Trả về Soạn hàng: trả hàng đang giữ về lô (core.release) và đưa đơn về 'new' để soạn lại / hoán đổi lô
+            # Trả về Soạn hàng: trả hàng đang giữ về lô (core.release) và đưa đơn về 'Chờ soạn hàng' ưu tiên Hỏa tốc để hoán đổi lô
             release(con, so_id)
             reason = note or res["swap_hint"] or "Không đạt kiểm duyệt 3 chiều (SL/HSD kênh)"
-            con.execute("UPDATE sos SET status='new', audit_status='returned', audit_note=?, trip_id=NULL WHERE id=?", (reason, so_id))
+            con.execute(
+                """UPDATE sos SET status='new', pack_status='waiting_pick', pick_list_id=NULL, tote_code=NULL,
+                   pack_material=NULL, pack_weight_kg=NULL, tracking_code=NULL, pick_started_at=NULL, packed_at=NULL,
+                   audit_status='returned', audit_note=?, trip_id=NULL, staged_at=NULL WHERE id=?""",
+                (reason, so_id),
+            )
             audit(con, "shipping", "Trả đơn về Nhóm 3", so["so_no"], reason)
             notify_team(con, "picking", f"[Trả đơn từ Xuất kho] {so['so_no']} ({so['customer']}) bị chặn kiểm duyệt: {reason}", so["so_no"])
             return
@@ -368,3 +393,24 @@ def api_deliver(so_id):
                 con.execute("UPDATE trips SET status='completed' WHERE id=?", (so["trip_id"],))
 
     return run(work, so_id)
+
+
+@bp.get("/api/returns")
+def api_list_returns():
+    """Danh sách Phiếu Trả Hàng (Mẫu số: 04 - TH); lọc tùy chọn ?type=customer_in|supplier_out."""
+    rt = text(request.args.get("type"))
+    if rt and rt not in ("customer_in", "supplier_out"):
+        return bad("Loại phiếu trả hàng không hợp lệ")
+    con = db()
+    out = list_return_vouchers(con, rt or None)
+    con.close()
+    return jsonify(out)
+
+
+@bp.post("/api/returns")
+def api_create_return():
+    """Lập Phiếu Trả Hàng chuẩn Mẫu số: 04 - TH (2 chiều: Khách hàng trả về kho / Kho xuất trả Nhà cung cấp)."""
+    d = body()
+    if not isinstance(d.get("items"), list) or not d.get("items"):
+        return bad("Cần ít nhất 1 mặt hàng trong Phiếu Trả Hàng (Mẫu 04 - TH)")
+    return run(create_return_voucher, d)

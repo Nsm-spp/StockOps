@@ -34,15 +34,43 @@ async function home() {
       ${icon(p.icon)}<b>${esc(p.name)}</b><small>${esc(p.desc)}</small></a>`).join("")}</div>`;
 }
 
-// ---------- Nút ☰ trên điện thoại: mở/đóng thanh bên ----------
-// Bấm 1 mục trong menu, bấm ra ngoài thanh bên hoặc nhấn Esc thì đóng
+// ---------- Nút ☰ trên điện thoại & Nút thu gọn/mở rộng thanh xanh bên trái trên máy tính ----------
 function sideMenu() {
   const btn = document.getElementById("menuBtn"), side = document.getElementById("side");
+  const topToggle = document.getElementById("sideToggleBtn");
+  const topTxt = document.getElementById("sideToggleTxt");
+  const foldBtn = document.getElementById("sideFoldBtn");
+
   const set = (on) => { document.body.classList.toggle("menu", on); btn.setAttribute("aria-expanded", on); };
   btn.onclick = (e) => { e.stopPropagation(); set(!document.body.classList.contains("menu")); };
   side.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
   document.addEventListener("click", (e) => { if (!side.contains(e.target)) set(false); });
   window.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+
+  if (topToggle) {
+    topToggle.hidden = false;
+    const applyCollapse = (collapsed) => {
+      document.body.classList.toggle("side-collapsed", collapsed);
+      topToggle.setAttribute("aria-expanded", String(!collapsed));
+      if (topTxt) topTxt.textContent = collapsed ? "» Mở menu trái" : "« Thu gọn menu";
+      try { localStorage.setItem("sideCollapsed", collapsed ? "1" : "0"); } catch { /* bỏ qua */ }
+      // Kích hoạt resize để canvas 3D (Three.js) hoặc bảng rộng tự co giãn theo chiều ngang mới
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 260);
+    };
+    let initCollapsed = false;
+    try { initCollapsed = localStorage.getItem("sideCollapsed") === "1"; } catch { /* bỏ qua */ }
+    applyCollapse(initCollapsed);
+
+    const toggle = () => applyCollapse(!document.body.classList.contains("side-collapsed"));
+    topToggle.onclick = toggle;
+    if (foldBtn) foldBtn.onclick = toggle;
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  }
 }
 
 // ---------- Khởi động ----------

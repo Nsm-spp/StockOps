@@ -27,8 +27,21 @@ def _role_tips(con, role, al):
             if r["qty"]:
                 wait = f", PO đang chờ {r['pending']}" if r["pending"] else ""
                 tips.append({"title": f"[Lưu kho] Nên nhập thêm {r['sku']}",
-                             "detail": f"{r['alert']}: khả dụng {r['av']}, điểm đặt hàng (ROP) {r['rop']}{wait}. Gợi ý đặt {r['qty']} thùng, chờ Quản lý duyệt."})
+                             "detail": f"{r['alert']}: khả dụng {r['av']}, điểm đặt hàng (ROP) {r['rop']}{wait}. Gợi ý đặt {r['qty']} thùng — lập Phiếu yêu cầu đặt hàng gửi Bộ phận Mua hàng."})
                 break
+        pend_disc = con.execute("SELECT COUNT(*) FROM po_discrepancies WHERE status='pending'").fetchone()[0]
+        if pend_disc:
+            tips.append({"title": f"[Lưu kho] ⚠ {pend_disc} PO lệch đối chiếu đang chờ Nhóm 2 quyết định",
+                         "detail": "Vào Tồn kho để mở bảng đối chiếu 2 bên (PO ↔ Thực giao) và ra quyết định chấp nhận nhập hoặc từ chối."})
+        pend_put = con.execute("SELECT COUNT(*) FROM batches WHERE zone IS NULL AND qty>0").fetchone()[0]
+        if pend_put:
+            tips.append({"title": f"[Lưu kho] {pend_put} lô mới nhận đang chờ bố trí lên kệ",
+                         "detail": "Vào Tồn kho → «Xếp ô kệ & sức chứa» để xem phương án Slotting tối ưu, tinh chỉnh và xác nhận ô kệ."})
+        if role == "admin":
+            pend_pr = con.execute("SELECT COUNT(*) FROM purchase_requests WHERE status='pending'").fetchone()[0]
+            if pend_pr:
+                tips.append({"title": f"[Quản lý kho] {pend_pr} Phiếu Yêu cầu Đặt hàng chờ ký duyệt",
+                             "detail": "Vào Tồn kho → «Dự báo & yêu cầu đặt hàng» để duyệt và in phiếu chuyển giao Bộ phận Mua hàng lập PO."})
     if role in ("picking", "admin"):
         ret = con.execute("SELECT COUNT(*) FROM sos WHERE audit_status='returned'").fetchone()[0]
         new_n = con.execute("SELECT COUNT(*) FROM sos WHERE status='new'").fetchone()[0]

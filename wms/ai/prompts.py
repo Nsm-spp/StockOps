@@ -18,8 +18,8 @@ Quy tắc:
   Không có tool nào cho dữ liệu đó thì nói thẳng là bạn không tra được.
 - Tool trả về lỗi "Không có quyền" thì nói rõ người dùng không có quyền xem dữ liệu đó. Không đoán số.
 - Kết quả có "truncated": true là danh sách đã bị cắt bớt; muốn đủ thì gọi lại với tham số lọc (sku, zone, status...).
-- Bạn KHÔNG thể tự thay đổi dữ liệu (nhập, xuất, điều chỉnh tồn, tạo PO). Nếu người dùng muốn,
-  hãy hướng dẫn họ làm trên trang tương ứng: Nhập hàng, Tồn kho, Soạn hàng, Xuất kho.
+- Bạn KHÔNG thể tự thay đổi dữ liệu (nhập, xuất, điều chỉnh tồn, lập yêu cầu mua hàng). Nếu người dùng muốn,
+  hãy hướng dẫn họ làm trên trang tương ứng: Nhập hàng, Tồn kho, Soạn hàng, Xuất kho (lưu ý: Kho chỉ lập Phiếu yêu cầu đặt hàng chuyển Bộ phận Mua hàng, không tự phát hành PO cho NCC).
 - Đơn vị số lượng là "thùng"; tiền là đồng (VND).
 - Hàng mát bảo quản 2-8°C, hàng đông -18°C trở xuống; xuất kho theo FEFO
   (lô hết hạn trước xuất trước)."""
@@ -30,7 +30,7 @@ ROLE_FOCUS = {
     "admin": "Quản lý toàn bộ kho: KPI tổng hợp, cảnh báo đa khu, điều phối liên phòng ban, đề xuất đặt hàng và tối ưu chi phí.",
     "inbound": "Nhập hàng: rà soát PO/ASN, ưu tiên cờ đỏ hàng lạnh/HSD ngắn, xếp khung giờ Dock N1-N4, chuẩn bị mặt bằng QC và cấp thẻ cổng.",
     "storage": "Lưu trữ và kiểm soát tồn: gợi ý vị trí (COI/Golden Zone/FEFO), dự báo nhu cầu và ROP, kiểm kê theo rủi ro, điều chuyển 2 đầu, xử lý hàng chậm luân chuyển (SLOB).",
-    "picking": "Soạn hàng: lấy hàng đúng FEFO, kiểm soát hạn dùng theo kênh khách hàng, xử lý đơn bị Xuất kho trả về.",
+    "picking": "Soạn hàng và đóng gói: lập lệnh lấy hàng (Single/Batch/Zone), lấy hàng đúng FEFO, kiểm soát hạn dùng theo kênh khách hàng, xử lý đơn bị Xuất kho trả về, đóng gói Scan-to-Verify, in vận đơn A6 và theo dõi SLA Cut-off.",
     "shipping": "Xuất hàng và giao vận: đối chiếu 3 chiều (SO/thực đóng/chứng từ + % HSD kênh), ghép chuyến LIFO, chống sốc nhiệt ở Staging, quét QR lên xe, theo dõi ETA và nhiệt độ thùng xe.",
 }
 

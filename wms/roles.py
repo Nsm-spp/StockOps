@@ -23,22 +23,23 @@ PERMS = {
     }),
     "sku.view": ("Xem danh mục SKU", ALL, {"GET /api/products"}),
     "sku.edit": ("Thêm, xóa SKU", {"admin"}, {"POST /api/products", "DELETE /api/products/<int:pid>"}),
-    "po.view": ("Xem đơn mua (PO), kế hoạch nhập và biên bản từ chối tại Dock", {"admin", "inbound", "storage"}, {
+    "po.view": ("Xem đơn mua (PO), kế hoạch nhập, hồ sơ đối chiếu lệch và biên bản từ chối tại Dock", {"admin", "inbound", "storage"}, {
         "GET /api/pos", "GET /api/pos/rejections", "GET /api/ai/inbound/analysis", "GET /api/inbound/workstation/queue",
         "GET /api/inbound/workstation/orders/<int:po_id>",
         "GET /api/ai/health", "GET /api/ai/recommendations", "GET /api/ai/recommendations/<int:rec_id>",
         "POST /api/ai/recommendations/refresh", "POST /api/ai/assistant",
     }),
-    "po.create": ("Tạo đơn mua (PO) và tải file Excel/CSV PO", {"admin", "inbound", "storage"}, {
+    "po.create": ("Tiếp nhận lịch đơn mua (PO) từ Bộ phận Mua hàng & tải file Excel/CSV PO", {"admin", "inbound"}, {
         "POST /api/pos", "POST /api/pos/parse",
     }),
-    "po.receive": ("Lập kế hoạch ASN/Dock, cấp thẻ cổng, nhận hàng và từ chối tại Dock", {"admin", "inbound"}, {
+    "po.receive": ("Lập kế hoạch ASN/Dock, cấp thẻ cổng, đối chiếu chuẩn PO, nhận hàng tại Dock và từ chối tại Dock", {"admin", "inbound"}, {
         "POST /api/pos/<int:po_id>/asn",
         "POST /api/pos/<int:po_id>/validate",
         "POST /api/pos/<int:po_id>/schedule",
         "POST /api/pos/<int:po_id>/area-ready",
         "POST /api/pos/<int:po_id>/rewind",
         "POST /api/pos/<int:po_id>/arrive",
+        "POST /api/pos/<int:po_id>/reconcile",
         "POST /api/pos/<int:po_id>/receive",
         "POST /api/pos/<int:po_id>/reject",
         "POST /api/inbound/workstation/sessions/switch",
@@ -51,33 +52,41 @@ PERMS = {
     "ai.recommend.manage": ("Tiếp nhận, bỏ qua và xác minh đề xuất Kvis Inbound", {"admin", "inbound"}, {
         "POST /api/ai/recommendations/<int:rec_id>/decision",
     }),
-    "ai.recommend.manage": ("Tiếp nhận, bỏ qua và xác minh đề xuất Kvis Inbound", {"admin", "inbound"}, {
-        "POST /api/ai/recommendations/<int:rec_id>/decision",
-    }),
     "map.view": ("Xem sơ đồ kho 2D, 3D", {"admin", "inbound", "storage", "picking"}, {"GET /api/layout"}),
-    "inv.view": ("Xem tồn kho, phân tích Slotting/ROP/SLOB và gợi ý vị trí", {"admin", "inbound", "storage", "picking"}, {
-        "GET /api/inventory", "GET /api/storage/intel", "POST /api/storage/slot-suggest",
+    "inv.view": ("Xem tồn kho, phân tích Slotting/ROP/SLOB, gợi ý vị trí và phiếu yêu cầu đặt hàng", {"admin", "inbound", "storage", "picking"}, {
+        "GET /api/inventory", "GET /api/storage/intel", "POST /api/storage/slot-suggest", "GET /api/storage/purchase-requests",
     }),
-    "inv.adjust": ("Điều chỉnh tồn, kiểm kê ABC/RCA, đổi QC và điều chuyển 2 đầu", {"admin", "storage"}, {
+    "inv.adjust": ("Bố trí kệ, lập phiếu yêu cầu đặt hàng, điều chỉnh định mức/tồn, kiểm kê RCA, QC, xử lý SLOB và chốt lệch PO", {"admin", "storage"}, {
+        "POST /api/storage/batches/<int:bid>/putaway",
+        "POST /api/storage/purchase-requests",
+        "POST /api/storage/products/<int:pid>/policy",
         "POST /api/inventory/<int:bid>/adjust",
         "POST /api/inventory/<int:bid>/quality",
+        "POST /api/inventory/bulk-quality",
         "POST /api/storage/transfers",
         "POST /api/storage/transfers/<int:tid>/confirm",
         "POST /api/storage/counts",
+        "POST /api/storage/counts/batch-open",
+        "POST /api/storage/counts/<int:cid>/rca-preview",
         "POST /api/storage/counts/<int:cid>/submit",
+        "POST /api/storage/slob-decisions",
+        "POST /api/storage/discrepancies/<int:did>/resolve",
     }),
-    "inv.approve": ("Duyệt điều chỉnh tồn sau kiểm kê (Quản lý kho phê duyệt)", {"admin"}, {
+    "inv.approve": ("Duyệt điều chỉnh tồn sau kiểm kê và duyệt Phiếu hủy hàng Mẫu 03-HH (Quản lý kho phê duyệt)", {"admin"}, {
         "POST /api/storage/counts/<int:cid>/approve",
+        "POST /api/storage/slob-decisions/<int:did>/approve",
     }),
-    "po.reorder": ("Duyệt đặt hàng bổ sung theo ROP (Quản lý kho phê duyệt)", {"admin"}, {"POST /api/pos/reorder"}),
+    "po.reorder": ("Phê duyệt phiếu yêu cầu đặt hàng chuyển Bộ phận Mua hàng (Quản lý kho duyệt)", {"admin"}, {
+        "POST /api/storage/purchase-requests/<int:rid>/approve",
+    }),
     "inv.export": ("Xuất file CSV tồn kho", {"admin", "storage"}, {"GET /api/export/inventory.csv"}),
-    "so.view": ("Xem đơn bán, đội xe và bảng điều phối xuất", {"admin", "picking", "shipping"}, {
+    "so.view": ("Xem đơn bán, bảng soạn hàng/đóng gói, đội xe và điều phối xuất", {"admin", "picking", "shipping"}, {
         "GET /api/orders", "GET /api/outbound/board", "GET /api/picking/sla",
     }),
     "so.create": ("Tạo đơn bán (SO) và bóc tách file đơn hàng", {"admin", "shipping"}, {
         "POST /api/orders", "POST /api/outbound/parse",
     }),
-    "so.pick": ("Soạn hàng theo FEFO, Pick List, quét tại kệ & báo sự cố", {"admin", "picking"}, {
+    "so.pick": ("Soạn hàng theo FEFO, Pick List (Single/Batch/Zone), quét tại kệ & báo sự cố", {"admin", "picking"}, {
         "POST /api/orders/<int:so_id>/pick",
         "POST /api/orders/<int:so_id>/unpick",
         "POST /api/picking/lists",
@@ -103,6 +112,10 @@ PERMS = {
     "so.deliver": ("Xác nhận đã giao (e-POD) và xử lý cảnh báo giao vận", {"admin", "shipping"}, {
         "POST /api/orders/<int:so_id>/deliver",
         "POST /api/outbound/trips/<int:tid>/alert",
+    }),
+    "ret.manage": ("Lập và xem Phiếu trả hàng Mẫu 04-TH (Khách trả về kho / Kho xuất trả NCC)", {"admin", "inbound", "storage", "shipping"}, {
+        "GET /api/returns",
+        "POST /api/returns",
     }),
     "ana.view": ("Xem trang Phân tích", {"admin"}, {"GET /api/analytics"}),
     "vision.scan": ("Quét ảnh nhận diện SKU (CV)", ALL, {"GET /api/vision/status", "POST /api/vision/scan"}),

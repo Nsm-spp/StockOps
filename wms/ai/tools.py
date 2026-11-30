@@ -119,7 +119,9 @@ def t_lots(con, sku=None, zone=None, near_days=None):
         left = (date.fromisoformat(b["exp"]) - today()).days
         out.append({"batch_no": b["batch_no"], "sku": b["sku"], "name": b["name"], "exp": b["exp"],
                     "days_left": left, "expired": left < 0, "qty": b["qty"], "reserved": b["reserved"],
-                    "av": b["qty"] - b["reserved"], "zone": b["zone"], "bin": f"{b['zone']}-{b['bin']:02d}"})
+                    "av": b["qty"] - b["reserved"] if b["zone"] and b["bin"] else 0,
+                    "zone": b["zone"] or "STAGING",
+                    "bin": f"{b['zone']}-{b['bin']:02d}" if b["zone"] and b["bin"] else "Chờ xếp kệ"})
     return listing(out)
 
 

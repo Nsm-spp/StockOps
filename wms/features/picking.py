@@ -103,7 +103,7 @@ def api_orders():
     status_sql = "" if view == "history" else "WHERE s.status IN ('new', 'picked', 'shipping')"
     out = rows(
         con,
-        f"""SELECT s.*, p.sku, p.name, p.storage, COALESCE(p.barcode, '') AS barcode,
+        f"""SELECT s.*, p.sku, p.name, p.unit, p.pack, p.storage, COALESCE(p.barcode, '') AS barcode,
                   COALESCE(p.shelf, 180) AS shelf_days, p.price, p.weight_kg, p.fragile
            FROM sos s JOIN products p ON p.id=s.product_id {status_sql}
            ORDER BY CASE s.status WHEN 'new' THEN 0 WHEN 'picked' THEN 1 ELSE 2 END,
@@ -154,6 +154,7 @@ def api_order_add():
     except ValueError as e:
         return bad(str(e))
     opt = {"channel": text(d.get("channel")), "min_shelf_pct": pct, "route_zone": text(d.get("route_zone")),
+           "priority": text(d.get("priority")), "cutoff_slot": text(d.get("cutoff_slot")),
            "strict": bool(d.get("strict_stock"))}
     return run(lambda con: {"so_no": create_so(con, pid, qty, text(d.get("customer")), text(d.get("due")) or day(1), opt)})
 

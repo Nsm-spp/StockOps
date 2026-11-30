@@ -88,19 +88,23 @@ class RaceTest(unittest.TestCase):
 
     def test_nhan_po_2_lan_cung_luc_chi_tao_1_lo(self):
         wait = gate()
+        orig_cap = core.check_receiving_cap
 
-        def slow(con, code):
-            wait()   # đã kiểm PO còn chờ nhận, sắp tạo lô
-            return self.free(con, code)
-        core.free_bin = slow
-        c = self.app.test_client()   # dữ liệu mẫu không có PO đang chờ -> tạo 1 PO qua API
-        c.post("/api/login", json={"user": "admin", "pass": PW})
-        self.assertEqual(c.post("/api/pos", json={"product_id": 1, "qty": 30}).status_code, 200)
-        po = self.q("SELECT id FROM pos WHERE status='pending' ORDER BY id DESC LIMIT 1")[0]
-        body = {"qty": 10, "dmg": 0, "batch_no": "L-T1", "exp": "2099-01-01"}
-        self.assertEqual(self.twice(f"/api/pos/{po}/receive", body), [200, 400])
-        self.assertEqual(self.q("SELECT COUNT(*) FROM batches WHERE batch_no='L-T1'")[0], 1)
-        self.assertEqual(self.q("SELECT COUNT(*) FROM txs WHERE batch_no='L-T1'")[0], 1)
+        def slow(con, storage, qty):
+            wait()   # đã kiểm PO còn chờ nhận, sắp tạo lô treo chờ Nhóm 2 xếp kệ
+            return orig_cap(con, storage, qty)
+        core.check_receiving_cap = slow
+        try:
+            c = self.app.test_client()   # dữ liệu mẫu không có PO đang chờ -> tạo 1 PO qua API
+            c.post("/api/login", json={"user": "admin", "pass": PW})
+            self.assertEqual(c.post("/api/pos", json={"product_id": 1, "qty": 30}).status_code, 200)
+            po = self.q("SELECT id FROM pos WHERE status='pending' ORDER BY id DESC LIMIT 1")[0]
+            body = {"qty": 10, "dmg": 0, "batch_no": "L-T1", "exp": "2099-01-01"}
+            self.assertEqual(self.twice(f"/api/pos/{po}/receive", body), [200, 400])
+            self.assertEqual(self.q("SELECT COUNT(*) FROM batches WHERE batch_no='L-T1'")[0], 1)
+            self.assertEqual(self.q("SELECT COUNT(*) FROM txs WHERE batch_no='L-T1'")[0], 1)
+        finally:
+            core.check_receiving_cap = orig_cap
 
     def test_so_don_khong_trung(self):
         con = dbm.db()

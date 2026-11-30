@@ -1,8 +1,10 @@
 """Feature: Sơ đồ kho - các khu, ô chứa, mức lấp đầy và luồng hàng (xe, đơn, cách ly)."""
+from datetime import date
+
 from flask import Blueprint, g, jsonify
 
-from ..core import zone_status
-from ..db import db, day, rows
+from ..core import shelf_pct, zone_status
+from ..db import day, db, rows, today
 from ..roles import can
 
 bp = Blueprint("layout", __name__)
@@ -38,13 +40,39 @@ def flow_of(con, role):
 
 @bp.get("/api/layout")
 def api_layout():
-    """Thông tin từng khu kho: kích thước kệ, sức chứa đã dùng, các ô đang có hàng, và luồng hàng theo quyền."""
+    """Thông tin từng khu kho: kích thước kệ, sức chứa đã dùng, chi tiết hàng hóa từng ô kệ và luồng hàng theo quyền."""
     con = db()
     zs = zone_status(con)   # mỗi khu có sẵn bins (số ô), used, pct
+    so_by_batch = {}
+    if can(g.user["role"], "so.view"):
+        for r in rows(con, """SELECT k.batch_id, s.so_no, s.customer, k.qty FROM picks k
+                              JOIN sos s ON s.id=k.so_id WHERE k.released=0 AND s.status='picked'"""):
+            so_by_batch.setdefault(r["batch_id"], []).append({
+                "so_no": r["so_no"], "customer": r["customer"], "qty": r["qty"],
+            })
+
+    td = today()
     for z in zs:
-        z["items"] = rows(con, """SELECT b.bin, b.batch_no, b.exp, b.qty, b.reserved, p.sku, p.name
-                                  FROM batches b JOIN products p ON p.id=b.product_id
-                                  WHERE b.zone=? AND b.qty>0""", (z["code"],))
+        items = rows(
+            con,
+            """SELECT b.id AS batch_id, b.bin, b.batch_no, b.exp, b.qty, b.reserved, b.q_status, b.locked, b.received_at,
+                      p.id AS product_id, p.sku, p.name, p.cat, COALESCE(p.unit, 'thùng') AS unit, p.pack,
+                      p.barcode, p.supplier, COALESCE(p.price, 0) AS price, COALESCE(p.abc, 'B') AS abc,
+                      COALESCE(p.weight_kg, 10.0) AS weight_kg, p.dims, COALESCE(p.fragile, 0) AS fragile,
+                      COALESCE(p.shelf, 180) AS shelf_days, p.tmin, p.tmax
+               FROM batches b JOIN products p ON p.id=b.product_id
+               WHERE b.zone=? AND b.qty>0 ORDER BY b.bin""",
+            (z["code"],),
+        )
+        for it in items:
+            try:
+                it["left_days"] = (date.fromisoformat(it["exp"]) - td).days
+            except ValueError:
+                it["left_days"] = 0
+            it["shelf_pct"] = shelf_pct(it["exp"], it["shelf_days"])
+            if can(g.user["role"], "so.view"):
+                it["held_sos"] = so_by_batch.get(it["batch_id"], [])
+        z["items"] = items
     flow = flow_of(con, g.user["role"])
     con.close()
     return jsonify(zones=zs, today=day(), near=day(30), flow=flow)

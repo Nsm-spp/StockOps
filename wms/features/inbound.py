@@ -8,7 +8,8 @@ from datetime import timedelta
 
 from flask import Blueprint, g, jsonify, request
 
-from ..core import audit, create_po, do_receive, do_reject_po, notify_team, open_po, po_flag, run, zone_bins, zone_used
+from ..core import (audit, create_po, do_receive, do_reject_po, list_po_discrepancies, notify_team, open_po, po_flag,
+                    reconcile_po_delivery, run, zone_bins, zone_used)
 from ..db import as_day, as_int, bad, body, day, db, lock, now, rows, text
 from ..storage_ai import slotting_recommend
 from ..xlsx import excel_date_to_iso, extract_text_from_upload
@@ -166,11 +167,12 @@ def _enrich_po(con, o, busy_slots):
     used_bins = con.execute("SELECT COUNT(DISTINCT bin) FROM batches WHERE zone=? AND qty>0", (z["code"],)).fetchone()[0] if z else 0
     tot_bins = zone_bins(z) if z else 0
     area_warns = []
+    need_qc = 1 if o["need_qc"] or o.get("qc") else 0
     if z_after >= 85:
         area_warns.append(f"{z['name']} sẽ đạt {z_after}% sức chứa — nhắc Storage giải phóng kệ/dồn lô")
     if z and not (z["tmin"] <= z["temp"] <= z["tmax"]):
         area_warns.append(f"Nhiệt độ {z['name']} đang {z['temp']}°C ngoài ngưỡng {z['tmin']:g}..{z['tmax']:g}°C")
-    if o["need_qc"]:
+    if need_qc:
         area_warns.append("Đã giữ chỗ tại Khu 8 (Quarantine/QC) để lấy mẫu kiểm định trước khi lên kệ")
 
     # CV4: Sinh sẵn mã lô chuẩn FEFO + ký hiệu tem tạm + checklist hành động
@@ -180,7 +182,7 @@ def _enrich_po(con, o, busy_slots):
         badges.append("❄ Đông lạnh ≤ -18°C")
     elif o["storage"] == "chilled":
         badges.append("❄ Hàng mát 2–8°C")
-    if o["need_qc"]:
+    if need_qc:
         badges.append("⚠ QC Cách ly")
     if o["fragile"]:
         badges.append("🍷 Dễ vỡ/móp")
@@ -192,15 +194,16 @@ def _enrich_po(con, o, busy_slots):
         checklist.insert(0, "Đo nhiệt độ thùng xe lạnh trước khi mở cửa — yêu cầu ≤ -18°C")
     elif o["storage"] == "chilled":
         checklist.insert(0, "Đo nhiệt độ hàng mát khi hạ — yêu cầu 2–8°C và kiểm tra HSD còn đủ chuẩn")
-    if o["need_qc"]:
+    if need_qc:
         checklist.append("Lấy mẫu kiểm định chất lượng tại Khu 8 trước khi đẩy lên kệ chính")
 
-    try:   # ô kệ gợi ý cho lệnh cất hàng (Slotting: ràng buộc cứng + ABC lấy hàng + COI + FEFO), người nhận vẫn đổi được
+    try:   # ô kệ gợi ý tham khảo cho Nhóm 2 (Slotting: ràng buộc cứng + ABC lấy hàng + COI + FEFO)
         top = slotting_recommend(con, o["product_id"], o["qty"], o["asn_exp"] or "")["suggestions"][:1] if o["status"] == "pending" else []
     except ValueError:
         top = []
     return {
         **o,
+        "need_qc": need_qc,
         "slot_hint": top[0] if top else None,
         "priority": priority,
         "ai_issues": issues,
@@ -209,7 +212,7 @@ def _enrich_po(con, o, busy_slots):
             "zone_code": z["code"] if z else "", "zone_name": z["name"] if z else "",
             "zone_pct": z_pct, "zone_after_pct": z_after,
             "free_bins": max(0, tot_bins - used_bins), "total_bins": tot_bins,
-            "qc_reserved": bool(o["need_qc"]), "warnings": area_warns,
+            "qc_reserved": bool(need_qc), "warnings": area_warns,
         },
         "pre_label": {"batch_id": pre_batch, "badges": badges, "checklist": checklist},
     }
@@ -217,21 +220,33 @@ def _enrich_po(con, o, busy_slots):
 
 @bp.get("/api/pos")
 def api_pos():
-    """Danh sách PO kèm phân tích kiểm tra (CV1–CV4) và biên bản từ chối tại Dock; PO chờ nhận xếp lên trước."""
+    """Danh sách PO kèm phân tích kiểm tra (CV1–CV4), hồ sơ đối chiếu lệch và biên bản từ chối tại Dock."""
     con = db()
     view = request.args.get("view", "active")
     status_sql = "" if view == "history" else "WHERE o.status='pending'"
     raw = rows(
         con,
-        f"""SELECT o.*, p.sku, p.name, p.unit, p.supplier, p.storage, p.shelf, p.weight_kg, p.fragile
+        f"""SELECT o.*, p.sku, p.name, p.cat, p.barcode, p.unit, p.pack, p.dims, p.tmin, p.tmax, p.qc, p.price,
+                   p.supplier, p.storage, p.shelf, p.weight_kg, p.fragile
            FROM pos o JOIN products p ON p.id=o.product_id {status_sql}
            ORDER BY CASE o.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END, o.id DESC""",
     )
     rejs_by_po = {}
     for r in rows(con, "SELECT * FROM dock_rejections ORDER BY id DESC"):
         rejs_by_po.setdefault(r["po_id"], []).append(r)
+    discs_by_po = {}
+    for d in list_po_discrepancies(con):
+        discs_by_po.setdefault(d["po_id"], []).append(d)
     busy = {(r["eta"], r["dock"], r["slot_time"]) for r in raw if r["status"] == "pending" and r["dock"] and r["slot_time"]}
-    out = [{**_enrich_po(con, o, busy), "rejections": rejs_by_po.get(o["id"], [])} for o in raw]
+    out = [
+        {
+            **_enrich_po(con, o, busy),
+            "rejections": rejs_by_po.get(o["id"], []),
+            "discrepancies": discs_by_po.get(o["id"], []),
+            "pending_disc": next((x for x in discs_by_po.get(o["id"], []) if x["status"] == "pending"), None),
+        }
+        for o in raw
+    ]
     con.close()
     return jsonify(out)
 
@@ -573,20 +588,13 @@ def api_ai_assistant():
 def api_po_rejections():
     """Danh sách biên bản từ chối & trả hàng NCC ngay tại cửa nhập (Dock Rejection / RTV)."""
     con = db()
-    items = rows(con, "SELECT * FROM dock_rejections ORDER BY id DESC LIMIT 100")
+    items = rows(
+        con,
+        """SELECT r.*, p.id AS product_id, COALESCE(p.unit, 'thùng') AS unit, p.pack, COALESCE(p.price, 0) AS unit_price
+           FROM dock_rejections r LEFT JOIN products p ON p.sku=r.sku ORDER BY r.id DESC LIMIT 100""",
+    )
     con.close()
     return jsonify(items)
-
-
-@bp.post("/api/pos/reorder")
-def api_po_reorder():
-    """Đặt bổ sung theo gợi ý ROP (tài liệu Lưu kho CV2): chỉ Quản lý kho được duyệt, dùng chung luật create_po."""
-    d = body()
-    try:
-        pid, qty = as_int(d.get("product_id"), "Sản phẩm"), as_int(d.get("qty") or 0, "Số lượng")
-    except ValueError as e:
-        return bad(str(e))
-    return run(lambda con: {"po_no": create_po(con, pid, qty, text(d.get("eta")) or day(2), {})})
 
 
 @bp.post("/api/pos")
@@ -673,6 +681,7 @@ def schedule_po(con, po_id, dock, slot, workers, est, lift):
     lift = lift or ("Xe nâng điện kho lạnh" if po["storage"] in ("chilled", "frozen") else "Xe nâng tiêu chuẩn")
     con.execute("UPDATE pos SET dock=?, slot_time=?, est_min=?, workers=?, forklift=?, plan_status='scheduled' WHERE id=?",
                 (dock, slot, est, workers, lift, po_id))
+    inbound_workstation.sync_po(con, po_id)
     audit(con, "inbound", "Chốt lịch Time-slot", po["po_no"], f"Cửa {dock} ({slot}), {workers} nhân sự, {lift}")
     notify_team(con, "storage", f"Đã chốt lịch {po['po_no']} ({po['sku']}, {po['qty']} thùng) vào cửa {dock} khung {slot}. "
                                 "Nhờ tổ Lưu trữ chuẩn bị kệ trống.", po["po_no"])
@@ -692,6 +701,7 @@ def area_ready(con, po_id):
     """CV3: xác nhận mặt bằng Staging, khu cách ly QC và kệ đích đã sẵn sàng đón hàng."""
     po = open_po(con, po_id)
     con.execute("UPDATE pos SET area_ready=1, plan_status='ready_area' WHERE id=?", (po_id,))
+    inbound_workstation.sync_po(con, po_id)
     audit(con, "inbound", "Xác nhận sẵn sàng mặt bằng", po["po_no"], "Khu hạ hàng, khu QC và kệ mục tiêu đã thông thoáng, đạt chuẩn")
 
 
@@ -735,6 +745,7 @@ def arrive(con, po_id, plate, driver, lot):
     lot = lot or po["asn_batch"] or pre_lot(po)
     con.execute("UPDATE pos SET gate_pass=?, plate=?, driver=?, pre_batch=?, plan_status='arrived' WHERE id=?",
                 (gp, plate, driver, lot, po_id))
+    inbound_workstation.sync_po(con, po_id)
     audit(con, "inbound", "Cấp thẻ cổng & Xe cập bến", po["po_no"], f"Thẻ {gp}, xe {plate} ({driver or 'tài xế'}), tem lô {lot}")
     return {"gate_pass": gp, "pre_batch": lot}
 
@@ -770,23 +781,38 @@ def api_po_reject(po_id):
     return run(do_reject_po, po_id, why, temp, text(d.get("plate")), text(d.get("driver")))
 
 
+@bp.post("/api/pos/<int:po_id>/reconcile")
+def api_po_reconcile(po_id):
+    """Đối chiếu chuẩn Phiếu Mua Hàng (PO) với hàng thực giao tại Dock:
+    - Khớp 100% -> thông báo Hợp lệ & tiếp nhận ngay (lô treo chờ Nhóm 2 bố trí kệ).
+    - Lệch bất kỳ chỉ tiêu nào -> bật cảnh báo & lưu hồ sơ DCL-... chuyển Nhóm 2 (Lưu kho) ra quyết định."""
+    d = body()
+    if "qty" not in d and "exp" not in d:
+        return bad("Cần nhập thông tin kiểm đếm thực tế để đối chiếu với PO")
+    try:
+        ok = as_int(d.get("qty") or 0, "Số lượng đạt thực giao")
+        dmg = as_int(d.get("dmg") or 0, "Số lượng lỗi/hỏng")
+        temp = as_temp(d.get("measured_temp"))
+    except ValueError as e:
+        return bad(str(e))
+    sku_ok = d.get("sku_ok") not in (False, 0, "0", "false", "sai")
+    return run(reconcile_po_delivery, po_id, text(d.get("batch_no")), text(d.get("exp")), ok, dmg,
+               text(d.get("actual_uom")), sku_ok, temp, text(d.get("note")), text(d.get("plate")), text(d.get("driver")))
+
+
 @bp.post("/api/pos/<int:po_id>/receive")
 def api_po_receive(po_id):
-    """Nhận hàng: tạo lô mới, cất vào đúng khu nhiệt độ, kiểm tra sức chứa, cộng tồn (xem core.do_receive).
-    Body: {batch_no, exp, qty, dmg, loc? (vd "DRY-07", ô gợi ý của Slotting), zone?, measured_temp?, dmg_reason?};
-    PO/SKU cần QC thì lô tự vào cách ly;
-    zone bỏ trống = tự chọn khu còn trống nhiều nhất; dmg > 0 thì tự lập biên bản trả 1 phần tại Dock."""
+    """Nhóm 1 (Inbound) tiếp nhận hàng tại Dock: tạo lô mới ở trạng thái treo chờ xếp kệ (zone=NULL, bin=NULL)
+    để bàn giao sang Nhóm 2 (Lưu kho) bố trí ô kệ (xem core.do_receive, core.do_putaway).
+    Body: {batch_no, exp, qty, dmg, measured_temp?, dmg_reason?}."""
     d = body()
+    if d.get("loc") or d.get("zone"):
+        return bad("Nhóm 1 (Nhập hàng) chỉ tiếp nhận tại Dock; việc bố trí vị trí kệ thuộc Nhóm 2 (Lưu kho)")
     try:
         ok, dmg = as_int(d.get("qty") or 0, "Số lượng đạt"), as_int(d.get("dmg") or 0, "Số lượng hỏng")
         temp = as_temp(d.get("measured_temp"))
     except ValueError as e:
         return bad(str(e))
-    loc = text(d.get("loc")).upper()
-    m = re.fullmatch(r"([A-Z0-9]+)-(\d{1,3})", loc)
-    if loc and not m:
-        return bad("Ô kệ phải dạng KHU-SỐ, vd DRY-07")
-    zone, b = (m.group(1), int(m.group(2))) if m else (text(d.get("zone")) or None, None)
     # run() khóa trước khi kiểm PO, nên bấm đúp không nhận 1 PO 2 lần
     return run(do_receive, po_id, text(d.get("batch_no")), text(d.get("exp")), ok, dmg,
-               zone, temp, text(d.get("dmg_reason")), b)
+               temp, text(d.get("dmg_reason")))

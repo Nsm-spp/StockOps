@@ -36,7 +36,8 @@ def _statuses(po):
 
 
 def _po(con, po_id):
-    po = con.execute("""SELECT o.*, p.sku,p.name,p.unit,p.supplier,p.storage,p.shelf,p.weight_kg,p.fragile
+    po = con.execute("""SELECT o.*, p.sku,p.name,p.cat,p.barcode,p.unit,p.pack,p.dims,p.tmin,p.tmax,p.qc,p.price,
+                               p.supplier,p.storage,p.shelf,p.weight_kg,p.fragile
                        FROM pos o JOIN products p ON p.id=o.product_id WHERE o.id=?""", (po_id,)).fetchone()
     if po is None:
         raise LookupError("Không tìm thấy PO")
@@ -70,7 +71,20 @@ def _payload(con, session, po):
     out = dict(session)
     out["draft"] = json.loads(out.pop("draft_json") or "{}")
     out["tasks"] = tasks
-    out["order"] = dict(po)
+    order = dict(po)
+    discs = [dict(x) for x in con.execute(
+        "SELECT * FROM po_discrepancies WHERE po_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END, id DESC",
+        (po["id"],),
+    )]
+    for d in discs:
+        try:
+            d["mismatches"] = json.loads(d.get("mismatches_json") or "[]")
+        except ValueError:
+            d["mismatches"] = []
+    order["discrepancies"] = discs
+    order["pending_disc"] = next((d for d in discs if d["status"] == "pending"), None)
+    order["need_qc"] = 1 if order.get("need_qc") or order.get("qc") else 0
+    out["order"] = order
     out["active_task"] = next((t for t in tasks if t["task_id"] == session["current_task_id"]), None)
     return out
 
@@ -173,7 +187,8 @@ def sync_po(con, po_id):
 
 def queue(con, user_id):
     orders = [dict(x) for x in con.execute("""SELECT o.*,p.sku,p.name,p.unit,p.supplier,p.storage,p.shelf,
-           COALESCE(s.status,'NOT_STARTED') AS work_session_status,s.current_task_id,s.updated_at AS session_updated_at
+           COALESCE(s.status,'NOT_STARTED') AS work_session_status,s.current_task_id,s.updated_at AS session_updated_at,
+           (SELECT COUNT(*) FROM po_discrepancies d WHERE d.po_id=o.id AND d.status='pending') AS pending_disc_cnt
            FROM pos o JOIN products p ON p.id=o.product_id
            LEFT JOIN inbound_work_sessions s ON s.po_id=o.id AND s.user_id=?
            ORDER BY CASE o.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
@@ -182,5 +197,8 @@ def queue(con, user_id):
         o["progress"] = {"draft": 0, "validated": 25, "scheduled": 50, "ready_area": 75, "arrived": 90, "received": 100, "rejected": 100}.get(o.get("plan_status"), 0)
         o["asn_ready"] = bool(o.get("asn_no") and o.get("asn_exp"))
         o["dock_ready"] = bool(o.get("dock") and o.get("slot_time"))
-        o["warning"] = "" if o["asn_ready"] and (o["status"] != "pending" or o["dock_ready"]) else "Cần kiểm tra ASN/Dock"
+        if o.get("pending_disc_cnt"):
+            o["warning"] = "Đang có lệch PO chờ Nhóm 2 duyệt"
+        else:
+            o["warning"] = "" if o["asn_ready"] and (o["status"] != "pending" or o["dock_ready"]) else "Cần kiểm tra ASN/Dock"
     return orders

@@ -100,30 +100,30 @@ async function runScan(dataUrl) {
   }
 }
 
-// Mở form nhận hàng nhanh ngay trên trang Quét SKU (điền sẵn số lô, HSD, số lượng từ ảnh)
-function cvQuickRecv(poId) {
+// Mở hộp thoại Nhận / Từ chối hàng kèm Phiếu nhập kho 01-VT ngay trên trang Quét SKU
+async function cvQuickRecv(poId) {
   if (!lastRes || !lastRes.product) return;
   const x = lastRes.extracted || {};
-  const po = (lastRes.pending_pos || []).find((o) => o.id === poId);
-  if (!po) return;
-  form("Nhận hàng " + po.po_no + " (" + lastRes.product.sku + ")", [
-    { k: "batch_no", label: "Số lô (Batch)", val: x.batch_no || ("L" + Date.now().toString().slice(-5)) },
-    { k: "exp", label: "Hạn sử dụng", type: "date", val: x.exp || today() },
-    { k: "qty", label: "Số lượng đạt (thùng)", type: "number", val: x.qty || po.qty },
-    { k: "dmg", label: "Số lượng hỏng (không nhập kho)", type: "number", val: 0 },
-  ], (v) => api(`/pos/${po.id}/receive`, "POST", v), "Nhận vào kho");
+  try {
+    const [allPos, { openRecvModal }] = await Promise.all([api("/pos"), import("./inbound.js")]);
+    const fullPo = allPos.find((o) => o.id === poId);
+    if (!fullPo) return toast("Không tìm thấy PO đang chờ nhận", false);
+    openRecvModal(fullPo, x, "accept");
+  } catch (e) { toast(e.message, false); }
 }
 
-// Mở form tạo PO nhanh cho SKU vừa quét
-function cvQuickPo() {
+// Mở form lập Phiếu Yêu cầu Đặt hàng gửi Bộ phận Mua hàng (Kho không tự lên đơn PO)
+function cvQuickPr() {
   if (!lastRes || !lastRes.product) return;
   const x = lastRes.extracted || {};
   const p = lastRes.product;
-  form("Tạo PO cho " + p.sku, [
-    { k: "product_id", label: "Sản phẩm", opts: [[p.id, p.sku + " " + p.name]] },
-    { k: "qty", label: "Số lượng đặt (thùng)", type: "number", val: x.qty || 100 },
-    { k: "eta", label: "Ngày dự kiến đến", type: "date", val: today(), opt: 1 },
-  ], (v) => api("/pos", "POST", v));
+  const d2 = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  form("Lập yêu cầu đặt hàng cho " + p.sku + " (chuyển Bộ phận Mua hàng)", [
+    { k: "product_id", label: "Sản phẩm đề xuất mua", opts: [[p.id, p.sku + " — " + p.name]] },
+    { k: "qty", label: "Số lượng đề xuất mua (thùng)", type: "number", val: x.qty || Math.max(20, p.safety || 50) },
+    { k: "needed_date", label: "Ngày cần hàng về kho", type: "date", val: d2 },
+    { k: "item_note", label: "Lý do / Ghi chú gửi Bộ phận Mua hàng", val: "Đề xuất bổ sung tồn kho sau kiểm tra thực tế (CV)" },
+  ], (v) => api("/storage/purchase-requests", "POST", v), "Lập phiếu yêu cầu đặt hàng");
 }
 
 // Vẽ kết quả OCR + thông tin SKU khớp trong DB + các thao tác kho
@@ -160,14 +160,14 @@ function renderResult(res) {
     const poBtns = can("po.receive") && (res.pending_pos || []).length
       ? res.pending_pos.map((o) => `<button class="btn sm" onclick="cvQuickRecv(${o.id})">Nhận ${esc(o.po_no)} (${num(o.qty)} thùng)</button>`).join(" ")
       : "";
-    const createPoBtn = can("po.create") ? `<button class="btn sm ghost" onclick="cvQuickPo()">Tạo PO mới</button>` : "";
+    const createPrBtn = can("inv.adjust") ? `<button class="btn sm ghost" onclick="cvQuickPr()">Đề xuất mua hàng</button>` : "";
     const poHtml = (res.pending_pos || []).length
       ? `<p class="sub" style="margin-top:10px">PO đang chờ nhận: ${res.pending_pos.map((o) => `<b>${esc(o.po_no)}</b> (${num(o.qty)} thùng, ETA ${o.eta ? dmy(o.eta) : "—"})`).join(", ")}</p>`
       : "";
     matchHtml = `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div><span class="tag ok">Khớp theo ${esc(res.match_type)}</span> <b style="font-size:1.05rem">${esc(p.sku)} — ${esc(p.name)}</b></div>
-        <div class="tools">${poBtns} ${createPoBtn} <a class="btn sm ghost" href="#/sku">SKU</a> <a class="btn sm ghost" href="#/inv">Tồn kho</a></div>
+        <div class="tools">${poBtns} ${createPrBtn} <a class="btn sm ghost" href="#/sku">SKU</a> <a class="btn sm ghost" href="#/inv">Tồn kho</a></div>
       </div>
       <p class="sub" style="margin:6px 0 10px">${esc(p.cat || "")} · <span class="tag info">${STORE[p.storage] || esc(p.storage)}</span> · Tồn hiện tại: <b>${num(p.stock)}</b> ${esc(p.unit || "thùng")} (An toàn: ${num(p.safety)})</p>
       ${bRows ? table(["Số lô", "Vị trí", "Hạn dùng", "Tồn*", "Đang giữ*"], bRows) : `<p class="sub">Hiện chưa có lô hàng nào còn tồn.</p>`}
@@ -270,6 +270,6 @@ async function render() {
     </div>`;
 }
 
-Object.assign(window, { cvToggleCam, cvCapture, cvUpload, cvShowHist, cvQuickRecv, cvQuickPo });
+Object.assign(window, { cvToggleCam, cvCapture, cvUpload, cvShowHist, cvQuickRecv, cvQuickPr });
 
 export const page = { perm: ["vision.scan"], id: "cv", name: "Quét SKU (CV)", desc: "Nhận diện nhãn & mã SKU", icon: "scan", render };

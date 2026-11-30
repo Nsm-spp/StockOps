@@ -97,6 +97,16 @@ class TestLayout(unittest.TestCase):
         d = [x["po_no"] for x in self.get("admin")["flow"]["inbound"] if x["eta"] == dbm.day()]
         self.assertEqual(d[-2:], ["PO-999", "PO-1000"])   # PO có sẵn về hôm nay (id nhỏ hơn) đứng trước
 
+    def test_chi_tiet_hang_hoa_tren_ke_va_phan_quyen_don_giu(self):
+        d_adm = self.get("admin")
+        sample = next(it for z in d_adm["zones"] for it in z["items"])
+        for k in ("batch_id", "product_id", "cat", "unit", "barcode", "supplier", "price", "abc",
+                  "weight_kg", "fragile", "q_status", "locked", "left_days", "shelf_pct", "held_sos"):
+            self.assertIn(k, sample)
+        d_luu = self.get("luu01")
+        sample_luu = next(it for z in d_luu["zones"] for it in z["items"])
+        self.assertNotIn("held_sos", sample_luu)   # role storage không có so.view -> không lộ thông tin đơn bán khách hàng
+
 
 if __name__ == "__main__":
     unittest.main()

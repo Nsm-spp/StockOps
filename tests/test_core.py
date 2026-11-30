@@ -474,11 +474,13 @@ class LedgerTest(Base):
         self.assertEqual(po.status_code, 200)
         po_id = self.one("SELECT id FROM pos ORDER BY id DESC LIMIT 1")[0]
         self.assertEqual(c.post(f"/api/pos/{po_id}/receive", json={"batch_no": "XN", "exp": dbm.day(90), "qty": 30}).status_code, 200)
+        nb = self.one("SELECT id FROM batches WHERE batch_no='XN'")[0]
+        self.assertEqual(self.one("SELECT zone, bin FROM batches WHERE id=?", (nb,)), (None, None))   # mới nhận: treo chờ Nhóm 2 xếp kệ
+        self.assertEqual(c.post(f"/api/storage/batches/{nb}/putaway", json={}).status_code, 200)
         sid = self.order(pid, 60)
         self.assertEqual(c.post(f"/api/orders/{sid}/pick").status_code, 200)
         self.assertEqual(c.post(f"/api/orders/{sid}/ship", json={"plate": DRY_CAR}).status_code, 200)
         self.assertEqual(c.post(f"/api/inventory/{bid}/adjust", json={"delta": -0}).status_code, 400)
-        nb = self.one("SELECT id FROM batches WHERE batch_no='XN'")[0]
         self.assertEqual(c.post(f"/api/inventory/{nb}/adjust", json={"delta": -5, "note": "vỡ"}).status_code, 200)
         self.assertEqual(core.ledger_gaps(self.con), [])
         self.assertEqual(self.one("SELECT COUNT(*) FROM txs WHERE product_id=? AND who='admin'", (pid,)), (4,))   # IN, 2 OUT, ADJ
@@ -518,7 +520,10 @@ class ReceiveZoneTest(Base):
                                     (f"PO-T{secrets.token_hex(3)}", self.pid, 100, dbm.day())).lastrowid
 
     def recv(self, qty, zone=None):
-        self.go(core.do_receive, self.po(), "XN", dbm.day(90), qty, 0, zone)
+        def step(con):
+            r = core.do_receive(con, self.po(), "XN", dbm.day(90), qty, 0)
+            core.do_putaway(con, r["batch_id"], zone)
+        self.go(step)
         return self.one("SELECT zone, bin FROM batches ORDER BY id DESC LIMIT 1")
 
     def test_chon_khu_con_trong_nhieu_nhat(self):
@@ -551,9 +556,15 @@ class ReceiveZoneTest(Base):
             self.recv(10, "DRY2")
 
     def test_api_nhan_hang_vao_khu_chi_dinh(self):
-        r = self.admin().post(f"/api/pos/{self.po()}/receive", json={"batch_no": "XN", "exp": dbm.day(90), "qty": 10, "zone": "DRY2"})
+        c = self.admin()
+        po_id = self.po()
+        self.assertEqual(c.post(f"/api/pos/{po_id}/receive", json={"batch_no": "XN", "exp": dbm.day(90), "qty": 10, "zone": "DRY2"}).status_code, 400)
+        r = c.post(f"/api/pos/{po_id}/receive", json={"batch_no": "XN", "exp": dbm.day(90), "qty": 10})
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(self.one("SELECT zone FROM batches WHERE batch_no='XN'"), ("DRY2",))
+        bid = r.get_json()["batch_id"]
+        self.assertEqual(self.one("SELECT zone, bin FROM batches WHERE id=?", (bid,)), (None, None))
+        self.assertEqual(c.post(f"/api/storage/batches/{bid}/putaway", json={"zone": "DRY2"}).status_code, 200)
+        self.assertEqual(self.one("SELECT zone FROM batches WHERE id=?", (bid,)), ("DRY2",))
 
 
 class BinTest(Base):

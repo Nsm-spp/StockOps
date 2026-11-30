@@ -112,7 +112,7 @@ def parse_order_text(con, raw_text):
 def audit_so_3way(con, so_id):
     """Kiểm tra 3 điều kiện cứng trước khi phát hành bộ chứng từ: Đủ 100% SL, Đạt % HSD kênh, Đủ chứng từ."""
     so = con.execute(
-        """SELECT s.*, p.sku, p.name AS pname, p.storage, COALESCE(p.shelf, 180) AS shelf_days, p.price, p.weight_kg, COALESCE(p.vol, 0.04) AS vol_m3, p.fragile
+        """SELECT s.*, p.sku, p.name AS pname, p.unit, p.pack, p.storage, COALESCE(p.shelf, 180) AS shelf_days, p.price, p.weight_kg, COALESCE(p.vol, 0.04) AS vol_m3, p.fragile
            FROM sos s JOIN products p ON p.id=s.product_id WHERE s.id=?""",
         (so_id,),
     ).fetchone()

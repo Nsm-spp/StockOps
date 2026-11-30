@@ -27,8 +27,9 @@ TABLES = ["zones", "products", "vehicles", "users", "customers", "pack_materials
 # Cột không có trong CSV. batches.locked và sos.trip_id trỏ tới đợt kiểm kê / chuyến xe đang chạy, mà các bảng
 # vận hành (cycle_counts, transfers, trips, audit_logs, team_messages, dock_rejections) không phải dữ liệu mẫu
 HIDE = {"products": {"id"}, "users": {"id", "pw_hash"}, "customers": {"id"}, "pack_materials": {"id"},
-        "pos": {"id"}, "picks": {"id"}, "txs": {"id"}, "batches": {"locked"}, "sos": {"trip_id"}}
-DATES = {"batches": {"exp", "received_at"}, "pos": {"eta", "asn_exp"}, "sos": {"due", "staged_at"}, "txs": {"ts"},
+        "pos": {"id"}, "picks": {"id"}, "txs": {"id"}, "batches": {"locked"}, "sos": {"trip_id", "pick_list_id"}}
+DATES = {"batches": {"exp", "received_at"}, "pos": {"eta", "asn_exp"},
+         "sos": {"due", "staged_at", "pick_started_at", "packed_at"}, "txs": {"ts"},
          "users": {"created_at"}}   # cột ngày, được dời
 STORAGE = ("dry", "chilled", "frozen", "cosmetics")
 # Các kiểu ngày nhận được. Excel tiếng Việt hay tự đổi 2026-11-27 thành 27/11/2026 khi lưu, nên nhận cả 2 kiểu.
@@ -47,6 +48,10 @@ def load(con, folder=None):
         f = folder / f"{t}.csv"
         if f.exists() and not con.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone():
             put(con, t, f, n)
+    # Đồng bộ trạng thái đóng gói cho dữ liệu đơn bán cũ nạp từ CSV
+    con.execute("UPDATE sos SET pack_status='waiting_pack' WHERE status='picked' AND pack_status='waiting_pick'")
+    con.execute("UPDATE sos SET pack_status='packed' WHERE status IN ('shipping','delivered') AND pack_status='waiting_pick'")
+    con.execute("UPDATE picks SET picked_qty=qty WHERE picked_qty=0 AND released=0")
     check(con)
 
 

@@ -2,7 +2,7 @@
 // Mục 1: Tạo SO (nhập tay / bóc tách tự động) + Đối chiếu 3 chiều + In chứng từ QR
 // Mục 2: KPI Chi phí + Ghép chuyến CVRP + Sơ đồ xếp tải 2D LIFO & Safety Guard + Lịch Dock X1–X4
 // Mục 3: KPI Thực thi + Giám sát Staging chống sốc nhiệt + Quét QR lên xe + ETA & Biểu đồ nhiệt độ thùng xe
-import { api, can, table, kpi, hbar, soTag, openModal, closeModal, loc, STORE, dmy, num, vnd, esc, toast } from "../core.js";
+import { api, can, table, kpi, hbar, soTag, openModal, closeModal, loc, STORE, dmy, dmyt, num, vnd, esc, toast, today, me, icon, ngayThangNam, tienBangChu, openPthModal, printPthSlip } from "../core.js";
 
 let tab = "m1";
 let b = null;
@@ -124,11 +124,450 @@ function obAuditModal(soId) {
     ${q.swap_hint ? `<div class="callout warn"><b>Gợi ý Hoán đổi lô (Batch Swap) & Phòng rủi ro:</b> ${esc(q.swap_hint)}<br><small>Chi phí phạt/hoàn đơn tránh được ước tính: <b>${vnd(q.avoided_penalty_vnd)}</b></small></div>` : ""}
     <div class="acts">
       <button class="btn ghost" onclick="closeModal()">Đóng</button>
-      <button class="btn ghost" onclick="obPrintDocs(${s.id})">Xem / In chứng từ QR</button>
+      <button class="btn ghost" onclick="obOpenPxk('so', ${s.id})">Phiếu xuất 02-VT</button>
+      <button class="btn ghost" onclick="obPrintDocs(${s.id})">Packing List / QR</button>
       ${can("so.ship") ? `<button class="btn red" onclick="obAuditAct(${s.id}, 'return')">Trả về Nhóm 3</button>
         <button class="btn ok" ${q.can_approve ? "" : "disabled title='Khóa duyệt khi chưa đạt 3 điều kiện cứng'"} onclick="obAuditAct(${s.id}, 'approve')">Duyệt & Mở khóa xuất</button>` : ""}
     </div>`);
   document.querySelector("#modal .box").classList.add("wide");
+}
+
+// Xây dựng dữ liệu chuẩn cho Mẫu số 02 - VT (PHIẾU XUẤT KHO — Thông tư 200/2014/TT-BTC)
+// Hỗ trợ cả xuất theo từng đơn lẻ (mode='so') và xuất gộp nhiều mặt hàng theo Chuyến xe (mode='trip').
+function buildPxkData(mode, id) {
+  const dateIso = today();
+  const ymd = dateIso.replace(/-/g, "");
+  if (mode === "trip") {
+    const t = (b?.trips || []).find((x) => x.id === id);
+    if (!t) return null;
+    const ords = t.orders || [];
+    const binSet = [...new Set(ords.flatMap((o) => (o.picks || []).filter((p) => p.zone).map((p) => `${p.zone}-${String(p.bin || 1).padStart(2, "0")}`)))];
+    const byPid = new Map();
+    for (const o of ords) {
+      const k = o.product_id || o.sku;
+      const cur = byPid.get(k);
+      if (cur) {
+        cur.doc_qty += Number(o.qty) || 0;
+        cur.actual_qty += Number(o.qty) || 0;
+      } else {
+        byPid.set(k, {
+          sku: o.sku,
+          product_name: o.pname || o.name,
+          unit: o.unit || "Thùng",
+          doc_qty: Number(o.qty) || 0,
+          actual_qty: Number(o.qty) || 0,
+          unit_price: Number(o.price) || 0,
+        });
+      }
+    }
+    const items = [...byPid.values()].map((it) => ({ ...it, line_total: it.actual_qty * it.unit_price }));
+    const tripSeq = String(t.trip_no || t.id).replace(/^TRP-?/i, "").padStart(2, "0");
+    return {
+      pxk_no: `PXK-${ymd}-${tripSeq}`,
+      date_iso: dateIso,
+      receiver: t.driver || "Tài xế đội giao vận",
+      dept_addr: `Đội vận tải giao nhận Khu vực Tuyến ${t.route_zone || "TP.HCM"} (Xe ${t.plate})`,
+      reason: `Xuất giao đơn hàng bổ sung tồn kho khách hàng tuyến ${t.route_zone || "giao vận"} (xuất theo nguyên tắc FEFO)`,
+      wh_loc: `Kho Tổng StockOps (Ngăn lô ${binSet.length ? binSet.slice(0, 5).join(", ") : "A1 - C3"})`,
+      orig_docs: `01 Lệnh xuất hàng số LXH-${ymd}-${String(t.id).padStart(2, "0")} (${ords.map((o) => o.so_no).join(", ")}), 01 Bảng kê lô hàng FEFO`,
+      items,
+      total_doc: items.reduce((s, x) => s + x.doc_qty, 0),
+      total_act: items.reduce((s, x) => s + x.actual_qty, 0),
+      total_amount: items.reduce((s, x) => s + x.line_total, 0),
+    };
+  }
+
+  const q = (b?.ready_queue || []).find((x) => x.so.id === id);
+  const o = q ? q.so : (b?.orders || []).find((x) => x.id === id);
+  if (!o) return null;
+  const picks = q ? q.lots : (o.picks || []);
+  const binSet = [...new Set(picks.filter((p) => p.zone).map((p) => `${p.zone}-${String(p.bin || 1).padStart(2, "0")}`))];
+  const actQty = q ? (q.packed_qty || o.qty) : o.qty;
+  const price = Number(o.price) || 0;
+  const soSeq = String(o.so_no || o.id).replace(/^SO-?/i, "");
+  return {
+    pxk_no: `PXK-${ymd}-${soSeq}`,
+    date_iso: dateIso,
+    receiver: o.driver || `Đại diện giao nhận (${o.customer})`,
+    dept_addr: `${o.customer} — Tuyến ${o.route_zone || "Q1"}${o.plate ? ` (Xe ${o.plate})` : ""}`,
+    reason: `Xuất giao đơn hàng ${o.so_no} bổ sung tồn kho khách hàng (xuất theo nguyên tắc FEFO)`,
+    wh_loc: `Kho Tổng StockOps (Ngăn lô ${binSet.length ? binSet.join(", ") : "FEFO"})`,
+    orig_docs: `01 Lệnh xuất hàng số LXH-${ymd}-${String(o.id).padStart(2, "0")} (${o.so_no}), 01 Bảng kê lô hàng FEFO`,
+    items: [{
+      sku: o.sku,
+      product_name: o.pname || o.name,
+      unit: o.unit || "Thùng",
+      doc_qty: Number(o.qty) || 0,
+      actual_qty: Number(actQty) || 0,
+      unit_price: price,
+      line_total: (Number(actQty) || 0) * price,
+    }],
+    total_doc: Number(o.qty) || 0,
+    total_act: Number(actQty) || 0,
+    total_amount: (Number(actQty) || 0) * price,
+  };
+}
+
+// Xem trước Mẫu số 02 - VT (PHIẾU XUẤT KHO) ngay trên web
+function obOpenPxk(mode, id) {
+  const d = buildPxkData(mode, id);
+  if (!d) return toast("Không tìm thấy dữ liệu đơn/chuyến để lập Phiếu Xuất Kho", false);
+  const trs = d.items.map((it, i) => {
+    const uCap = (it.unit || "Thùng").charAt(0).toUpperCase() + (it.unit || "thùng").slice(1);
+    return `<tr>
+      <td class="c">${i + 1}</td>
+      <td><b>${esc(it.product_name)}</b></td>
+      <td class="c">${esc(it.sku)}</td>
+      <td class="c">${esc(uCap)}</td>
+      <td class="c">${num(it.doc_qty)}</td>
+      <td class="c"><b>${num(it.actual_qty)}</b></td>
+      <td class="r">${num(it.unit_price)}</td>
+      <td class="r"><b>${num(it.line_total)}</b></td>
+    </tr>`;
+  }).join("");
+
+  openModal(`<div class="head card-head" style="margin-bottom:6px">
+      <h2>Phiếu Xuất Kho ${esc(d.pxk_no)} <span class="tag info">Mẫu số 02 - VT</span></h2>
+      <button type="button" class="btn sm" onclick="obPrintPxk('${mode}', ${id})">${icon("download")} In / Xuất PDF Mẫu 02 - VT</button>
+    </div>
+    <section class="pnk" aria-label="Mẫu số 02 - VT Phiếu Xuất Kho">
+      <div class="pnk-top">
+        <div><b>Đơn vị:</b> Hệ thống Kho Thông Minh StockOps<br><b>Bộ phận:</b> Kho vận &amp; Điều phối</div>
+        <div class="r"><b>Mẫu số 02 - VT</b><br><i>(Ban hành theo Thông tư số 200/2014/TT-BTC<br>ngày 22/12/2014 của Bộ Tài chính)</i></div>
+      </div>
+      <div class="pnk-title">
+        <h3>PHIẾU XUẤT KHO</h3>
+        <small><i>${esc(ngayThangNam(d.date_iso))}</i> — Số: <b>${esc(d.pxk_no)}</b> · Nợ: 632 / Có: 1561</small>
+      </div>
+      <div class="pnk-meta">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span>Họ và tên người nhận hàng: <b>${esc(d.receiver)}</b></span>
+          <span>Địa chỉ (bộ phận): <b>${esc(d.dept_addr)}</b></span>
+        </div>
+        <div>Lý do xuất kho: ${esc(d.reason)}</div>
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span>Xuất tại kho (ngăn lô): <b>${esc(d.wh_loc)}</b></span>
+          <span>Địa điểm: <b>KCN Sóng Thần 1, Bình Dương</b></span>
+        </div>
+      </div>
+      <div class="scroll">
+        <table class="pnk-tbl">
+          <thead>
+            <tr>
+              <th rowspan="2" style="width:40px">STT</th>
+              <th rowspan="2">Tên, nhãn hiệu, quy cách, phẩm chất vật<br>tư, dụng cụ, sản phẩm, hàng hóa</th>
+              <th rowspan="2" style="width:86px">Mã số</th>
+              <th rowspan="2" style="width:62px">ĐVT</th>
+              <th colspan="2">Số lượng</th>
+              <th rowspan="2" style="width:95px">Đơn giá<br>(VNĐ)</th>
+              <th rowspan="2" style="width:115px">Thành tiền<br>(VNĐ)</th>
+            </tr>
+            <tr><th style="width:76px">Theo chứng từ</th><th style="width:76px">Thực xuất</th></tr>
+            <tr class="sub-hd"><th>A</th><th>B</th><th>C</th><th>D</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>
+          </thead>
+          <tbody>
+            ${trs}
+            <tr>
+              <td colspan="2" class="c"><b>Cộng</b></td>
+              <td class="c"><b>x</b></td>
+              <td class="c"><b>x</b></td>
+              <td class="c"><b>${num(d.total_doc)}</b></td>
+              <td class="c"><b>${num(d.total_act)}</b></td>
+              <td class="c"><b>x</b></td>
+              <td class="r"><b>${num(d.total_amount)}</b></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pnk-foot">
+        <div>Tổng số tiền (viết bằng chữ): <b><i>${esc(tienBangChu(d.total_amount))}</i></b></div>
+        <div>Số chứng từ gốc kèm theo: ${esc(d.orig_docs)}</div>
+      </div>
+      <div class="pnk-sigs" style="grid-template-columns:repeat(5,1fr)">
+        <div><b>Người lập phiếu</b><small>(Ký, họ tên)</small><b>${esc(me?.name || "Hồ Hải Triều")}</b></div>
+        <div><b>Người nhận hàng</b><small>(Ký, họ tên)</small><b>${esc(d.receiver)}</b></div>
+        <div><b>Thủ kho</b><small>(Ký, họ tên)</small><b>Trần Quốc Bảo</b></div>
+        <div><b>Kế toán trưởng</b><small>(Ký, họ tên)</small><b>Lê Thị Minh Châu</b></div>
+        <div><b>Giám đốc</b><small>(Ký, họ tên)</small><b>Võ Hoàng Nam</b></div>
+      </div>
+    </section>
+    <div class="acts">
+      <button type="button" class="btn ghost" onclick="closeModal()">Đóng</button>
+      <button type="button" class="btn" onclick="obPrintPxk('${mode}', ${id})">In Phiếu Xuất Kho (Mẫu 02 - VT)</button>
+    </div>`);
+  document.querySelector("#modal .box").classList.add("xwide");
+}
+
+// Mở cửa sổ in chuẩn A4 cho Mẫu số 02 - VT (PHIẾU XUẤT KHO — Thông tư 200/2014/TT-BTC)
+function obPrintPxk(mode, id) {
+  const d = buildPxkData(mode, id);
+  if (!d) return;
+  const trs = d.items.map((it, i) => {
+    const uCap = (it.unit || "Thùng").charAt(0).toUpperCase() + (it.unit || "thùng").slice(1);
+    return `<tr>
+      <td class="c">${i + 1}</td>
+      <td>${esc(it.product_name)}</td>
+      <td class="c">${esc(it.sku)}</td>
+      <td class="c">${esc(uCap)}</td>
+      <td class="c">${num(it.doc_qty)}</td>
+      <td class="c">${num(it.actual_qty)}</td>
+      <td class="r">${num(it.unit_price)}</td>
+      <td class="r">${num(it.line_total)}</td>
+    </tr>`;
+  }).join("");
+
+  const w = window.open("", "_blank", "width=940,height=820");
+  if (!w) return toast("Trình duyệt đang chặn cửa sổ in — hãy cho phép popup", false);
+  w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Phiếu xuất kho ${esc(d.pxk_no)}</title>
+    <style>body{font-family:"Times New Roman",Times,serif;padding:28px 36px;color:#111;line-height:1.5;font-size:14px}
+    .hdr{display:flex;justify-content:space-between;align-items:flex-start}
+    .hdr-r{text-align:center}
+    .ttl{text-align:center;margin:14px 0 12px;position:relative}
+    .ttl h1{margin:0;font-size:21px;letter-spacing:.4px}
+    .acct{position:absolute;right:24px;top:4px;text-align:left;font-size:13.5px}
+    .meta p{margin:4px 0}
+    .meta-row{display:flex;justify-content:space-between;gap:16px}
+    table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+    th,td{border:1px solid #222;padding:6px 8px;vertical-align:middle}
+    th{text-align:center;font-weight:700}
+    .c{text-align:center}.r{text-align:right}
+    .sigs{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:22px;text-align:center}
+    .sig-space{height:72px}
+    @media print{.noprint{display:none}}</style></head><body>
+    <div style="text-align:right;margin-bottom:8px" class="noprint">
+      <button onclick="window.print()" style="padding:6px 14px;cursor:pointer;font-family:sans-serif">In / Lưu PDF Phiếu Xuất Kho (Mẫu 02 - VT)</button>
+    </div>
+    <div class="hdr">
+      <div><b>Đơn vị:</b> Hệ thống Kho Thông Minh StockOps<br><b>Bộ phận:</b> Kho vận &amp; Điều phối</div>
+      <div class="hdr-r"><b>Mẫu số 02 - VT</b><br><i>(Ban hành theo Thông tư số 200/2014/TT-BTC<br>ngày 22/12/2014 của Bộ Tài chính)</i></div>
+    </div>
+    <div class="ttl">
+      <h1>PHIẾU XUẤT KHO</h1>
+      <div><i>${esc(ngayThangNam(d.date_iso))}</i></div>
+      <div><b>Số: ${esc(d.pxk_no)}</b></div>
+      <div class="acct">Nợ: 632<br>Có: 1561</div>
+    </div>
+    <div class="meta">
+      <div class="meta-row">
+        <span>Họ và tên người nhận hàng: ${esc(d.receiver)}</span>
+        <span>Địa chỉ (bộ phận): ${esc(d.dept_addr)}</span>
+      </div>
+      <p>Lý do xuất kho: ${esc(d.reason)}</p>
+      <div class="meta-row">
+        <span>Xuất tại kho (ngăn lô): ${esc(d.wh_loc)}</span>
+        <span>Địa điểm: KCN Sóng Thần 1, Bình Dương</span>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th rowspan="2" style="width:40px">STT</th>
+          <th rowspan="2">Tên, nhãn hiệu, quy cách, phẩm chất vật<br>tư, dụng cụ, sản phẩm, hàng hóa</th>
+          <th rowspan="2" style="width:86px">Mã số</th>
+          <th rowspan="2" style="width:60px">ĐVT</th>
+          <th colspan="2">Số lượng</th>
+          <th rowspan="2" style="width:95px">Đơn giá<br>(VNĐ)</th>
+          <th rowspan="2" style="width:115px">Thành tiền<br>(VNĐ)</th>
+        </tr>
+        <tr><th style="width:76px">Theo chứng<br>từ</th><th style="width:76px">Thực xuất</th></tr>
+        <tr><th>A</th><th>B</th><th>C</th><th>D</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>
+      </thead>
+      <tbody>
+        ${trs}
+        <tr>
+          <td colspan="2" class="c"><b>Cộng</b></td>
+          <td class="c"><b>x</b></td>
+          <td class="c"><b>x</b></td>
+          <td class="c"><b>${num(d.total_doc)}</b></td>
+          <td class="c"><b>${num(d.total_act)}</b></td>
+          <td class="c"><b>x</b></td>
+          <td class="r"><b>${num(d.total_amount)}</b></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="meta">
+      <p>Tổng số tiền (viết bằng chữ): <b><i>${esc(tienBangChu(d.total_amount))}</i></b></p>
+      <p>Số chứng từ gốc kèm theo: ${esc(d.orig_docs)}</p>
+    </div>
+    <div style="text-align:right;margin-top:8px"><i>${esc(ngayThangNam(d.date_iso))}</i></div>
+    <div class="sigs">
+      <div><b>Người lập phiếu</b><br><i>(Ký, họ tên)</i><div class="sig-space"></div><b>${esc(me?.name || "Hồ Hải Triều")}</b></div>
+      <div><b>Người nhận hàng</b><br><i>(Ký, họ tên)</i><div class="sig-space"></div><b>${esc(d.receiver)}</b></div>
+      <div><b>Thủ kho</b><br><i>(Ký, họ tên)</i><div class="sig-space"></div><b>Trần Quốc Bảo</b></div>
+      <div><b>Kế toán trưởng</b><br><i>(Ký, họ tên)</i><div class="sig-space"></div><b>Lê Thị Minh Châu</b></div>
+      <div><b>Giám đốc</b><br><i>(Ký, họ tên)</i><div class="sig-space"></div><b>Võ Hoàng Nam</b></div>
+    </div></body></html>`);
+  w.document.close();
+}
+
+// Hộp thoại Lập Phiếu Trả Hàng — Nhập lại hàng Khách hàng trả (Mẫu số: 04 - TH, hỗ trợ nhiều mặt hàng)
+function obCreateReturnModal(prefillSoId = null) {
+  const so = prefillSoId ? (b?.orders || []).find((x) => x.id === prefillSoId) : null;
+  const prodMap = Object.fromEntries((prods || []).map((p) => [p.id, p]));
+  const defExp = (p) => {
+    const d = new Date();
+    d.setDate(d.getDate() + Math.max(90, p?.shelf || 180));
+    return d.toISOString().slice(0, 10);
+  };
+  const ymd = today().replace(/-/g, "");
+  let hdr = {
+    partner_name: so ? so.customer : ((b?.customers || [])[0]?.name || "Hệ thống Siêu thị Mini Mart Sài Gòn - Chi nhánh Quận 7"),
+    contact_person: "Lê Hoàng Phúc",
+    contact_phone: "0913.888.889 (Trưởng quầy tiếp nhận hàng hóa)",
+    orig_doc_no: so ? `Phiếu xuất kho số PXK-${ymd}-${String(so.so_no).replace(/^SO-?/i, "")} (${so.so_no})` : `Phiếu xuất kho số PXK-${ymd}-01`,
+    reason: "Khách hàng điều chỉnh cơ cấu trưng bày và hoàn trả các thùng hàng còn nguyên đai nguyên kiện, đảm bảo hạn sử dụng theo quy định",
+  };
+  let lines = so
+    ? [{ product_id: so.product_id, doc_qty: Math.min(so.qty, 5), actual_qty: Math.min(so.qty, 5), exp: defExp(prodMap[so.product_id]) }]
+    : (prods.length ? [{ product_id: prods[0].id, doc_qty: 4, actual_qty: 4, exp: defExp(prods[0]) }] : []);
+
+  const draw = () => {
+    const lineTrs = lines.map((ln, idx) => {
+      const p = prodMap[ln.product_id] || {};
+      const lineAmt = (Number(ln.actual_qty) || 0) * (Number(p.price) || 0);
+      return `<tr>
+        <td class="c">${idx + 1}</td>
+        <td><select data-ret-pid="${idx}" style="min-height:32px;padding:4px 8px">
+          ${prods.map((x) => `<option value="${x.id}" ${x.id === ln.product_id ? "selected" : ""}>${esc(x.sku)} — ${esc(x.name)}</option>`).join("")}
+        </select></td>
+        <td class="c">${esc(p.unit || "thùng")}</td>
+        <td style="width:92px"><input type="number" min="1" data-ret-doc="${idx}" value="${ln.doc_qty}" required></td>
+        <td style="width:92px"><input type="number" min="1" data-ret-act="${idx}" value="${ln.actual_qty}" required></td>
+        <td style="width:136px"><input type="date" data-ret-exp="${idx}" value="${esc(ln.exp)}" required></td>
+        <td class="r">${num(p.price || 0)}</td>
+        <td class="r"><b data-ret-amt="${idx}">${num(lineAmt)}</b></td>
+        <td class="c">${lines.length > 1 ? `<button type="button" class="btn sm ghost" data-ret-del="${idx}">✕</button>` : ""}</td>
+      </tr>`;
+    }).join("");
+    const totAmt = lines.reduce((s, ln) => s + (Number(ln.actual_qty) || 0) * (Number(prodMap[ln.product_id]?.price) || 0), 0);
+
+    openModal(`<div class="head card-head" style="margin-bottom:6px">
+        <h2>Lập Phiếu Trả Hàng — Nhập lại hàng Khách hàng trả (Mẫu số: 04 - TH)</h2>
+        <span class="tag info">Nợ: 1561 / Có: 632 · Chuyển Nhóm 2 kiểm QC &amp; xếp kệ</span>
+      </div>
+      <div class="callout info" style="margin:4px 0 12px">
+        <b>Quy trình phối hợp Kho:</b> Hàng khách trả về được ghi nhận ở trạng thái <b>Tạm giữ QC (Hold) &amp; Treo chờ xếp kệ</b>, tự động chuyển sang <b>Nhóm 2 (Lưu kho)</b> kiểm định chất lượng trước khi đưa lại lên kệ bán.
+      </div>
+      <form id="custRetForm">
+        <div class="form-grid">
+          <label>Tên đối tác (Khách hàng hoàn trả)
+            <input id="rtPartner" list="custListDatalist" value="${esc(hdr.partner_name)}" required>
+            <datalist id="custListDatalist">${(b?.customers || []).map((c) => `<option value="${esc(c.name)}"></option>`).join("")}</datalist>
+          </label>
+          <label>Theo Hóa đơn / Phiếu xuất gốc số
+            <input id="rtOrig" value="${esc(hdr.orig_doc_no)}" required>
+          </label>
+          <label>Người giao trả (Đại diện khách hàng)
+            <input id="rtPerson" value="${esc(hdr.contact_person)}" required>
+          </label>
+          <label>SĐT / Bộ phận liên hệ
+            <input id="rtPhone" value="${esc(hdr.contact_phone)}">
+          </label>
+          <label class="full">Lý do khách hàng trả hàng
+            <input id="rtReason" value="${esc(hdr.reason)}" required>
+          </label>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
+          <b>Danh mục mặt hàng khách trả về kho (${lines.length} dòng)</b>
+          <div class="tools">
+            <button type="button" class="btn sm ghost" id="btnSampleMultiRet">Nạp mẫu nhiều mặt hàng</button>
+            <button type="button" class="btn sm" id="btnAddRetLine">+ Thêm dòng mặt hàng</button>
+          </div>
+        </div>
+        <div class="scroll">
+          <table class="pnk-tbl">
+            <thead>
+              <tr>
+                <th style="width:36px">STT</th><th>Mặt hàng (SKU &amp; Tên quy cách)</th><th style="width:58px">ĐVT</th>
+                <th style="width:92px">SL chứng từ</th><th style="width:92px">Thực nhận</th><th style="width:136px">HSD lô trả</th>
+                <th style="width:90px">Đơn giá</th><th style="width:105px">Thành tiền</th><th style="width:36px"></th>
+              </tr>
+            </thead>
+            <tbody>${lineTrs}</tbody>
+          </table>
+        </div>
+        <div class="pnk-foot" id="retLiveSum" style="padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-xs)">
+          Tổng tiền hàng trả: <b>${num(totAmt)} VNĐ</b> (<i>${esc(tienBangChu(totAmt).replace(/\.$/, "./."))}</i>)
+        </div>
+        <div class="acts" style="margin-top:12px">
+          <button type="button" class="btn ghost" onclick="closeModal()">Hủy</button>
+          <button class="btn ok">Lập Phiếu Trả Hàng (Mẫu 04 - TH) &amp; Tiếp nhận chờ QC</button>
+        </div>
+      </form>`);
+    document.querySelector("#modal .box").classList.add("xwide");
+
+    const sync = () => {
+      hdr.partner_name = document.getElementById("rtPartner")?.value ?? hdr.partner_name;
+      hdr.orig_doc_no = document.getElementById("rtOrig")?.value ?? hdr.orig_doc_no;
+      hdr.contact_person = document.getElementById("rtPerson")?.value ?? hdr.contact_person;
+      hdr.contact_phone = document.getElementById("rtPhone")?.value ?? hdr.contact_phone;
+      hdr.reason = document.getElementById("rtReason")?.value ?? hdr.reason;
+      lines.forEach((ln, idx) => {
+        const pidEl = document.querySelector(`[data-ret-pid="${idx}"]`);
+        const dEl = document.querySelector(`[data-ret-doc="${idx}"]`);
+        const aEl = document.querySelector(`[data-ret-act="${idx}"]`);
+        const eEl = document.querySelector(`[data-ret-exp="${idx}"]`);
+        if (pidEl) ln.product_id = parseInt(pidEl.value, 10);
+        if (dEl) ln.doc_qty = Math.max(1, parseInt(dEl.value, 10) || 1);
+        if (aEl) ln.actual_qty = Math.max(1, parseInt(aEl.value, 10) || 1);
+        if (eEl) ln.exp = eEl.value;
+        const amtEl = document.querySelector(`[data-ret-amt="${idx}"]`);
+        if (amtEl) amtEl.textContent = num(ln.actual_qty * (Number(prodMap[ln.product_id]?.price) || 0));
+      });
+      const tot = lines.reduce((s, ln) => s + ln.actual_qty * (Number(prodMap[ln.product_id]?.price) || 0), 0);
+      const sumEl = document.getElementById("retLiveSum");
+      if (sumEl) sumEl.innerHTML = `Tổng tiền hàng trả: <b>${num(tot)} VNĐ</b> (<i>${esc(tienBangChu(tot).replace(/\.$/, "./."))}</i>)`;
+    };
+
+    document.querySelectorAll("[data-ret-pid]").forEach((el) => {
+      el.onchange = () => {
+        sync();
+        const idx = parseInt(el.dataset.retPid, 10);
+        lines[idx].exp = defExp(prodMap[lines[idx].product_id]);
+        draw();
+      };
+    });
+    document.querySelectorAll("[data-ret-doc], [data-ret-act], [data-ret-exp]").forEach((el) => { el.oninput = sync; });
+    document.querySelectorAll("[data-ret-del]").forEach((btn) => {
+      btn.onclick = () => { sync(); lines.splice(parseInt(btn.dataset.retDel, 10), 1); draw(); };
+    });
+    document.getElementById("btnAddRetLine").onclick = () => {
+      sync();
+      const used = new Set(lines.map((x) => x.product_id));
+      const nextP = prods.find((p) => !used.has(p.id)) || prods[0];
+      if (nextP) { lines.push({ product_id: nextP.id, doc_qty: 2, actual_qty: 2, exp: defExp(nextP) }); draw(); }
+    };
+    document.getElementById("btnSampleMultiRet").onclick = () => {
+      sync();
+      const picks = prods.slice(15, 19).length ? prods.slice(15, 19) : prods.slice(0, 3);
+      lines = picks.map((p, i) => ({ product_id: p.id, doc_qty: [4, 3, 2, 5][i] || 2, actual_qty: [4, 3, 2, 5][i] || 2, exp: defExp(p) }));
+      draw();
+    };
+    document.getElementById("custRetForm").onsubmit = async (e) => {
+      e.preventDefault();
+      sync();
+      try {
+        const res = await api("/returns", "POST", { ...hdr, return_type: "customer_in", items: lines });
+        closeModal();
+        toast(`Đã lập ${res.pth_no} — hàng hoàn đã chuyển sang chờ Nhóm 2 kiểm QC & xếp kệ`);
+        await window.route();
+        const found = (b?.returns || []).find((x) => x.id === res.id);
+        if (found) openPthModal(found);
+      } catch (err) { toast(err.message, false); }
+    };
+  };
+  draw();
+}
+
+function obViewPth(rid) {
+  const v = (b?.returns || []).find((x) => x.id === rid);
+  if (v) openPthModal(v);
+}
+
+function obPrintPth(rid) {
+  const v = (b?.returns || []).find((x) => x.id === rid);
+  if (v) printPthSlip(v);
 }
 
 async function obAuditAct(soId, action) {
@@ -308,7 +747,11 @@ function obDeliverModal(soId, soNo) {
 
 function obTab(t) { tab = t; window.route(); }
 function obSelTrip(id) { selTripId = id; window.route(); }
-Object.assign(window, { obTab, obSelTrip, obAuditModal, obAuditAct, obPrintDocs, obDownloadTemplate, obFillSample, obCreateSoModal, obRunParse, obSaveParsed, obSafetyTest, obScan, obDeliverModal });
+Object.assign(window, {
+  obTab, obSelTrip, obAuditModal, obAuditAct, obPrintDocs, obOpenPxk, obPrintPxk,
+  obCreateReturnModal, obViewPth, obPrintPth,
+  obDownloadTemplate, obFillSample, obCreateSoModal, obRunParse, obSaveParsed, obSafetyTest, obScan, obDeliverModal,
+});
 
 function renderLifo2d(t) {
   if (!t || !t.plan) return `<div class="empty">Chọn một chuyến xe để xem sơ đồ xếp tải 2D LIFO</div>`;
@@ -359,10 +802,12 @@ function renderDockGantt(trips) {
 
 async function render() {
   [b, prods] = await Promise.all([api("/outbound/board"), api("/products")]);
+  const rets = b.returns || [];
   const tabs = `<div class="tabs">
-    <button class="${tab === "m1" ? "on" : ""}" onclick="obTab('m1')">1. Đối chiếu đơn & chứng từ (${b.ready_queue.length})</button>
-    <button class="${tab === "m2" ? "on" : ""}" onclick="obTab('m2')">2. Ghép chuyến & xếp xe (${b.trips.length})</button>
-    <button class="${tab === "m3" ? "on" : ""}" onclick="obTab('m3')">3. Bốc hàng & theo dõi giao</button>
+    <button class="${tab === "m1" ? "on" : ""}" onclick="obTab('m1')">1. Đối chiếu đơn &amp; Phiếu xuất 02-VT (${b.ready_queue.length})</button>
+    <button class="${tab === "m2" ? "on" : ""}" onclick="obTab('m2')">2. Ghép chuyến &amp; xếp xe (${b.trips.length})</button>
+    <button class="${tab === "m3" ? "on" : ""}" onclick="obTab('m3')">3. Bốc hàng &amp; theo dõi giao</button>
+    <button class="${tab === "m4" ? "on" : ""}" onclick="obTab('m4')">4. Hàng khách trả · Mẫu 04-TH (${rets.length})</button>
   </div>`;
 
   let content = "";
@@ -379,19 +824,24 @@ async function render() {
         <td>${dmy(s.due)}</td><td>${aiNote}</td>
         <td class="r"><div class="tools" style="justify-content:flex-end">
           <button class="btn sm" onclick="obAuditModal(${s.id})">Đối chiếu 3 chiều</button>
-          <button class="btn sm ghost" onclick="obPrintDocs(${s.id})">In PDF/QR</button>
+          <button class="btn sm ghost" onclick="obOpenPxk('so', ${s.id})">Phiếu xuất 02-VT</button>
+          <button class="btn sm ghost" onclick="obPrintDocs(${s.id})">QR</button>
         </div></td></tr>`;
     }).join("");
 
     const histRows = b.orders.filter((o) => o.status !== "picked").map((o) => `<tr><td><b>${esc(o.so_no)}</b><small>${esc(o.customer)}</small></td>
       <td>${esc(o.sku)} ${esc(o.name)}<small>${num(o.qty)} thùng · ${STORE[o.storage]}</small></td>
       <td>${esc(o.plate || "-")}</td><td>${soTag(o.status)}</td>
-      <td>${o.status === "delivered" ? (o.on_time ? `<span class="tag ok">Đúng hạn</span>` : `<span class="tag bad">Trễ hạn</span>`) : "-"}<small>${esc(o.epod_note || "")}</small></td></tr>`).join("");
+      <td>${o.status === "delivered" ? (o.on_time ? `<span class="tag ok">Đúng hạn</span>` : `<span class="tag bad">Trễ hạn</span>`) : "-"}<small>${esc(o.epod_note || "")}</small></td>
+      <td class="r"><div class="tools" style="justify-content:flex-end">
+        <button class="btn sm ghost" onclick="obOpenPxk('so', ${o.id})">Phiếu xuất 02-VT</button>
+        ${can("ret.manage") && o.status === "delivered" ? `<button class="btn sm ghost" onclick="obCreateReturnModal(${o.id})">+ Khách trả (04-TH)</button>` : ""}
+      </div></td></tr>`).join("");
 
     content = `<div class="card"><div class="head card-head"><h2>Bảng Hàng đợi kiểm duyệt (Ready-to-Ship Queue từ Nhóm 3)</h2>
         </div>
         ${table(["SO / Khách & Kênh", "Hàng hóa", "Đủ 100%", "Check HSD kênh", "Hạn SLA", "Trạng thái / Cảnh báo", ""], qRows)}</div>
-      <div class="card"><h2>Đơn đang giao & Lịch sử đã giao (e-POD)</h2>${table(["Đơn", "Hàng hóa", "Xe", "Trạng thái", "Đúng hạn / e-POD"], histRows)}</div>`;
+      <div class="card"><h2>Đơn đang giao & Lịch sử đã giao (e-POD &amp; Biểu mẫu xuất/hoàn)</h2>${table(["Đơn", "Hàng hóa", "Xe", "Trạng thái", "Đúng hạn / e-POD", "Chứng từ*"], histRows)}</div>`;
   } else if (tab === "m2") {
     const ck = b.cost_kpi;
     const readyNoTrip = b.ready_queue.filter((q) => q.so.audit_status === "approved" && !q.so.trip_id);
@@ -405,11 +855,12 @@ async function render() {
       const n = t.orders.length;
       const solo = n * ((b.vehicles.find((v) => v.plate === t.plate)?.cost_trip) || 1800000);
       const actBtn = can("so.ship") && (t.status === "planned" || t.status === "scheduled")
-        ? `<button class="btn sm ok" onclick="run(() => api('/outbound/trips/${t.id}/start-load', 'POST'), 'Đã chốt lệnh điều xe vào Dock bốc xếp')">Chốt lệnh & Bốc xếp</button>` : "";
+        ? `<button class="btn sm ok" onclick="event.stopPropagation(); run(() => api('/outbound/trips/${t.id}/start-load', 'POST'), 'Đã chốt lệnh điều xe vào Dock bốc xếp')">Chốt lệnh & Bốc xếp</button>` : "";
+      const pxkBtn = `<button class="btn sm ghost" onclick="event.stopPropagation(); obOpenPxk('trip', ${t.id})">Phiếu xuất chuyến (02-VT)</button>`;
       return `<div class="callout ${selTrip && selTrip.id === t.id ? "info" : ""}" style="cursor:pointer" onclick="obSelTrip(${t.id})">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div><b>${esc(t.trip_no)}</b> · Xe <span class="loc">${esc(t.plate)}</span> · Tuyến <b>${esc(t.route_zone)}</b> · ${STORE[t.storage] || t.storage} · <b>${n} đơn</b> · Fill Rate <b>${t.fill_pct}%</b></div>
-          <div class="tools"><span class="tag info">${esc(t.status)}</span>${t.dock ? `<span class="loc">${esc(t.dock)} ${esc(t.slot_start)}</span>` : ""}${actBtn}</div>
+          <div class="tools"><span class="tag info">${esc(t.status)}</span>${t.dock ? `<span class="loc">${esc(t.dock)} ${esc(t.slot_start)}</span>` : ""}${pxkBtn}${actBtn}</div>
         </div>
         <small style="display:block;margin-top:4px">${n > 1 ? `So sánh kinh tế: Chạy lẻ ${n} xe (${vnd(solo)}) → Ghép 1 xe (${vnd(solo - t.saved_vnd)}) · <b>Tiết kiệm ${vnd(t.saved_vnd)}</b>` : "Chuyến đơn lẻ — ghép thêm đơn cùng tuyến để giảm chi phí"}</small>
       </div>`;
@@ -431,7 +882,7 @@ async function render() {
       <div class="card"><div class="head card-head"><h2>Lịch biểu Cửa xuất (Dock Schedule Timeline · 06:00–18:00)</h2>
         ${can("so.ship") ? `<button class="btn sm" onclick="run(() => api('/outbound/schedule-docks', 'POST'), 'Đã tự động xếp lịch cửa xuất không chồng chéo')">Tự động xếp lịch Dock</button>` : ""}</div>
         ${renderDockGantt(b.trips)}</div>`;
-  } else {
+  } else if (tab === "m3") {
     const ek = b.exec_kpi;
     const stgRows = b.staging.map((s) => `<tr><td><b>${esc(s.so_no)}</b><small>${esc(s.customer)}</small></td>
       <td>${esc(s.sku)} ${esc(s.pname)}<small>${STORE[s.storage]} · ${num(s.qty)} th (${vnd(s.cargo_val)})</small></td>
@@ -490,11 +941,38 @@ async function render() {
       <div class="card"><h2>Hàng đang chờ ở khu xuất (theo dõi thời gian hàng lạnh nằm ngoài)</h2>${table(["Đơn", "Hàng hóa / Giá trị", "Thời gian lưu tại Khu 6", "Hành động nhanh"], stgRows)}</div>
       <div class="card"><h2>Quét mã đơn khi bốc lên xe (đơn giao sau lên trước)</h2>${scanHtml}</div>
       ${transitHtml}`;
+  } else {
+    const retRows = rets.map((v) => `<tr>
+      <td><b>${esc(v.pth_no)}</b><small>${dmyt(v.created_at)} · ${esc(v.created_name)}</small></td>
+      <td><b>${esc(v.partner_name)}</b><small>Người trả: ${esc(v.contact_person || "-")} · Gốc: ${esc(v.orig_doc_no || "-")}</small></td>
+      <td>${(v.items || []).map((it) => `<div><b>${esc(it.sku)}</b> · ${esc(it.product_name)} (${num(it.actual_qty)} ${esc(it.unit)})</div>`).join("")}<small>${esc(v.reason)}</small></td>
+      <td class="r"><b>${num(v.total_actual_qty)} thùng</b><small>${num(v.total_amount)} đ</small></td>
+      <td class="r"><div class="tools" style="justify-content:flex-end">
+        <button class="btn sm ghost" onclick="obViewPth(${v.id})">Xem Mẫu 04-TH</button>
+        <button class="btn sm" onclick="obPrintPth(${v.id})">In Phiếu Trả Hàng</button>
+      </div></td>
+    </tr>`).join("");
+
+    content = `<div class="callout info">
+        <b>Nghiệp vụ Nhập lại hàng Khách hàng trả (Mẫu số: 04 - TH · Nợ 1561 / Có 632):</b> Khi khách hàng/siêu thị hoàn trả hàng còn hạn, bộ phận Xuất kho / CS lập <b>Phiếu Trả Hàng (Mẫu 04 - TH)</b>; hệ thống tạo lô hoàn ở trạng thái <b>Tạm giữ QC (Hold) &amp; Treo chờ xếp kệ</b> để bàn giao cho <b>Nhóm 2 (Lưu kho)</b> kiểm định trước khi đưa lại lên kệ bán.
+      </div>
+      <div class="card">
+        <div class="head card-head">
+          <h2>Danh sách Phiếu Trả Hàng — Khách hàng trả lại kho (Mẫu số: 04 - TH) (${rets.length})</h2>
+          ${can("ret.manage") ? `<button class="btn sm ok" onclick="obCreateReturnModal()">+ Lập Phiếu Khách Trả (Mẫu 04 - TH)</button>` : ""}
+        </div>
+        ${rets.length
+          ? table(["Số phiếu / Người lập", "Khách hàng & Chứng từ gốc", "Danh mục hàng hoàn & Lý do", "Tổng SL / Giá trị*", "Biểu mẫu*"], retRows)
+          : `<div class="empty">Chưa có Phiếu Trả Hàng khách trả nào — bấm <b>+ Lập Phiếu Khách Trả (Mẫu 04 - TH)</b> để lập phiếu</div>`}
+      </div>`;
   }
 
   return `<div class="head"><div><h1>Xuất kho & giao hàng</h1>
-    <p class="sub">Đối chiếu 3 chiều & chuẩn % HSD kênh · Ghép chuyến LIFO 2D · Chống sốc nhiệt Staging, Quét QR & Giám sát ETA</p></div>
-    <div class="tools">${can("so.create") ? `<button class="btn" onclick="obCreateSoModal('manual')">+ Tạo đơn bán (nhập tay / Excel)</button>` : ""}</div></div>
+    <p class="sub">Đối chiếu 3 chiều &amp; Phiếu Xuất Kho (Mẫu 02-VT) · Ghép chuyến LIFO 2D · Quét QR, ETA &amp; Hàng khách trả (Mẫu 04-TH)</p></div>
+    <div class="tools">
+      ${can("ret.manage") ? `<button class="btn ghost" onclick="obCreateReturnModal()">+ Phiếu Khách Trả (04-TH)</button>` : ""}
+      ${can("so.create") ? `<button class="btn" onclick="obCreateSoModal('manual')">+ Tạo đơn bán (nhập tay / Excel)</button>` : ""}
+    </div></div>
     ${tabs}${content}`;
 }
 

@@ -78,8 +78,8 @@ class Base(unittest.TestCase):
         no = r.get_json()["po_no"]
         return self.con.execute("SELECT id FROM pos WHERE po_no=?", (no,)).fetchone()[0]
 
-    def so(self, c, pid, qty, customer):
-        r = c.post("/api/orders", json={"product_id": pid, "qty": qty, "customer": customer, "due": day(1)})
+    def so(self, c, pid, qty, customer, **kw):
+        r = c.post("/api/orders", json={"product_id": pid, "qty": qty, "customer": customer, "due": day(1), **kw})
         self.assertEqual(r.status_code, 200, r.get_json())
         return self.con.execute("SELECT id FROM sos WHERE so_no=?", (r.get_json()["so_no"],)).fetchone()[0]
 
@@ -163,6 +163,10 @@ class InboundTest(Base):
         c = self.login("nhap01")
         p1 = self.po(c, self.chl, 100, asn_no="ASN-T1", asn_exp=day(25), need_qc=True)
         p2 = self.po(c, self.dry, 50)
+        po1_api = next(o for o in c.get("/api/pos").get_json() if o["id"] == p1)
+        self.assertEqual(po1_api["price"], 200000)   # đơn giá cho Phiếu nhập kho Mẫu 01-VT
+        for k in ("cat", "barcode", "pack", "dims", "tmin", "tmax", "qc"):
+            self.assertIn(k, po1_api)
         self.assertEqual(self.val("SELECT priority FROM pos WHERE id=?", (p1,)), "urgent")     # hàng mát = Cờ Đỏ
         self.assertEqual(self.val("SELECT priority FROM pos WHERE id=?", (p2,)), "standard")
         self.assertEqual(c.post(f"/api/pos/{p2}/validate").status_code, 400)                  # thiếu ASN
@@ -221,36 +225,144 @@ class InboundTest(Base):
         self.assertEqual(self.val("SELECT q_status FROM batches WHERE batch_no='L-QC'"), "quarantine")
 
     def test_nhan_vao_o_ke_goi_y(self):
-        c = self.login("nhap01")
-        p1 = self.po(c, self.dry, 30)
-        hint = next(o for o in c.get("/api/pos").get_json() if o["id"] == p1)["slot_hint"]
-        self.assertTrue(hint and hint["loc"].startswith("DRY-"), hint)
+        """Nhóm 1 nhận hàng tại Dock -> lô treo chờ xếp kệ (zone=NULL); Nhóm 2 tinh chỉnh công thức Slotting & chốt ô kệ."""
         busy = self.batch(self.dry, "L-CHIEM", 300, 5, "DRY")
         taken = self.con.execute("SELECT zone || '-' || printf('%02d', bin) FROM batches WHERE id=?", (busy,)).fetchone()[0]
-        r = c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-X", "exp": day(300), "qty": 30, "loc": taken})
-        self.assertEqual(r.status_code, 400)   # ô đang có lô khác
-        self.assertEqual(c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-X", "exp": day(300), "qty": 30, "loc": "khong-hop-le!"}).status_code, 400)
-        free = core.free_bin(self.con, "DRY")
-        r = c.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-OK", "exp": day(300), "qty": 30, "loc": f"DRY-{free:02d}"})
+
+        inb = self.login("nhap01")
+        p1 = self.po(inb, self.dry, 30)
+        # Nhóm 1 không được truyền loc/zone lúc nhận hàng tại Dock
+        self.assertEqual(inb.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-X", "exp": day(300), "qty": 30, "loc": "DRY-01"}).status_code, 400)
+        r = inb.post(f"/api/pos/{p1}/receive", json={"batch_no": "L-OK", "exp": day(300), "qty": 30})
         self.assertEqual(r.status_code, 200, r.get_json())
-        self.assertEqual(self.val("SELECT bin FROM batches WHERE batch_no='L-OK'"), free)
+        bid = r.get_json()["batch_id"]
+        self.assertEqual((self.val("SELECT zone FROM batches WHERE id=?", (bid,)),
+                          self.val("SELECT bin FROM batches WHERE id=?", (bid,))), (None, None))
+        # Khi lô đang treo chờ xếp kệ: chưa tính vào tồn khả dụng để soạn hàng (av chỉ có 5 thùng của L-CHIEM)
+        av_before = next(x["av"] for x in core.stock_by_sku(self.con) if x["id"] == self.dry)
+        self.assertEqual(av_before, 5)
+        # Nhóm 1 (inbound) KHÔNG có quyền bố trí lên kệ (403)
+        self.assertEqual(inb.post(f"/api/storage/batches/{bid}/putaway", json={"loc": "DRY-10"}).status_code, 403)
+
+        # Nhóm 2 (storage) tinh chỉnh tham số công thức Slotting (vd giới hạn chỉ Tầng 1, ưu tiên tải nặng)
+        luu = self.login("luu01")
+        tuned = luu.post("/api/storage/slot-suggest", json={
+            "product_id": self.dry, "qty": 30, "exp": day(300),
+            "params": {"max_level": 1, "heavy_kg": 5, "w_weight": 2.5},
+        }).get_json()
+        self.assertTrue(tuned["ok"] and len(tuned["suggestions"]) >= 2)
+        self.assertTrue(all(s["level"] == 1 for s in tuned["suggestions"]))
+        self.assertIn("breakdown", tuned["suggestions"][0])
+
+        # Kiểm tra ràng buộc cứng khi Nhóm 2 chốt vị trí kệ (ô đã bận, sai định dạng, sai vùng nhiệt độ -> 400)
+        self.assertEqual(luu.post(f"/api/storage/batches/{bid}/putaway", json={"loc": taken}).status_code, 400)
+        self.assertEqual(luu.post(f"/api/storage/batches/{bid}/putaway", json={"loc": "khong-hop-le!"}).status_code, 400)
+        self.assertEqual(luu.post(f"/api/storage/batches/{bid}/putaway", json={"loc": "FRZ-01"}).status_code, 400)
+
+        # Nhóm 2 tinh chỉnh chọn phương án thứ 2 thay vì phương án #1 -> thành công, lô lên kệ và mở khả dụng
+        custom_choice = tuned["suggestions"][1]
+        r_put = luu.post(f"/api/storage/batches/{bid}/putaway", json={
+            "loc": custom_choice["loc"], "note": "Tinh chỉnh sang dãy/ô thuận xe nâng",
+        })
+        self.assertEqual(r_put.status_code, 200, r_put.get_json())
+        self.assertEqual(self.val("SELECT bin FROM batches WHERE id=?", (bid,)), custom_choice["bin"])
+        # Không cho putaway lần 2 trên lô đã có vị trí kệ
+        self.assertEqual(luu.post(f"/api/storage/batches/{bid}/putaway", json={"loc": tuned["suggestions"][0]["loc"]}).status_code, 400)
+        av_after = next(x["av"] for x in core.stock_by_sku(self.con) if x["id"] == self.dry)
+        self.assertEqual(av_after, 35)
+        self.ledger_ok()
+
+    def test_doi_chieu_po_khop_va_lech_chuyen_nhom_2_quyet_dinh(self):
+        """Đối chiếu chuẩn PO: khớp 100% -> Nhóm 1 nhận hợp lệ ngay; lệch PO -> cảnh báo treo chờ Nhóm 2 ra quyết định."""
+        inb = self.login("nhap01")
+        luu = self.login("luu01")
+        p_ok = self.po(inb, self.dry, 50)
+        p_short = self.po(inb, self.dry, 60, asn_exp=day(180))
+        p_rej = self.po(inb, self.cos, 40)
+
+        # TH1: Trùng khớp 100% với PO -> thông báo hợp lệ & tiếp nhận ngay
+        r_ok = inb.post(f"/api/pos/{p_ok}/reconcile", json={
+            "batch_no": "L-MATCH", "exp": day(200), "qty": 50, "dmg": 0, "actual_uom": "thùng", "sku_ok": True,
+        })
+        self.assertEqual(r_ok.status_code, 200, r_ok.get_json())
+        self.assertTrue(r_ok.get_json()["matched"])
+        self.assertEqual(self.val("SELECT status FROM pos WHERE id=?", (p_ok,)), "received")
+
+        # TH2: Giao thiếu + có hàng hỏng + HSD ngắn hơn cam kết ASN -> báo lệch, KHÔNG tự nhập kho, chuyển Nhóm 2
+        n_batches = self.val("SELECT COUNT(*) FROM batches")
+        r_mis = inb.post(f"/api/pos/{p_short}/reconcile", json={
+            "batch_no": "L-SHORT", "exp": day(90), "qty": 48, "dmg": 4, "actual_uom": "thùng",
+            "sku_ok": True, "note": "Giao thiếu 12 thùng đạt, có 4 thùng rách",
+        })
+        self.assertEqual(r_mis.status_code, 200, r_mis.get_json())
+        d_mis = r_mis.get_json()
+        self.assertFalse(d_mis["matched"])
+        self.assertEqual(len(d_mis["mismatches"]), 3)   # thiếu SL + có hàng lỗi + HSD < asn_exp
+        self.assertEqual(self.val("SELECT COUNT(*) FROM batches"), n_batches)   # chưa tự nhập vào kho
+        self.assertEqual(self.val("SELECT plan_status FROM pos WHERE id=?", (p_short,)), "discrepancy")
+        did1 = d_mis["disc_id"]
+        # Nhóm 1 (nhap01) không được tự ra quyết định xử lý lệch (403)
+        self.assertEqual(inb.post(f"/api/storage/discrepancies/{did1}/resolve", json={"decision": "accept_actual"}).status_code, 403)
+
+        # Nhóm 2 (luu01) thẩm định bảng đối chiếu và quyết định chấp nhận nhập theo thực tế đạt (48 thùng)
+        r_res1 = luu.post(f"/api/storage/discrepancies/{did1}/resolve", json={
+            "decision": "accept_actual", "final_qty": 48, "note": "Chấp nhận 48 thùng đạt, báo Mua hàng trừ công nợ 12 thùng thiếu",
+        })
+        self.assertEqual(r_res1.status_code, 200, r_res1.get_json())
+        self.assertEqual(self.val("SELECT status, recv FROM pos WHERE id=?", (p_short,)) if False else
+                         self.val("SELECT recv FROM pos WHERE id=?", (p_short,)), 48)
+        self.assertIsNotNone(r_res1.get_json()["rej_no"])   # tự lập RTV phần 4 thùng lỗi trả tại Dock
+
+        # TH3: Sai đơn vị tính & sai mã -> chuyển Nhóm 2 -> Nhóm 2 quyết định Từ chối toàn bộ trả hàng NCC
+        r_mis2 = inb.post(f"/api/pos/{p_rej}/reconcile", json={
+            "batch_no": "L-WRONG", "exp": day(200), "qty": 40, "dmg": 0, "actual_uom": "lốc", "sku_ok": False,
+        })
+        self.assertFalse(r_mis2.get_json()["matched"])
+        did2 = r_mis2.get_json()["disc_id"]
+        r_res2 = luu.post(f"/api/storage/discrepancies/{did2}/resolve", json={
+            "decision": "reject_all", "note": "Giao sai quy cách lốc thay vì thùng và sai SKU",
+        })
+        self.assertEqual(r_res2.status_code, 200, r_res2.get_json())
+        self.assertEqual(self.val("SELECT status FROM pos WHERE id=?", (p_rej,)), "rejected")
         self.ledger_ok()
 
 
 class QuyDinhQuanLyTest(Base):
-    """Quy định Quản lý kho: chỉ Quản lý duyệt kiểm kê, đặt bổ sung và xem Tổng quan toàn kho."""
-    def test_chi_quan_ly_duyet_kiem_ke_va_dat_bo_sung(self):
+    """Quy định phân quyền Kho ↔ Mua hàng: Nhóm 2 chỉ lập Phiếu Yêu cầu Đặt hàng (không tạo PO); Quản lý kho duyệt phiếu chuyển Bộ phận Mua hàng."""
+    def test_chi_quan_ly_duyet_kiem_ke_va_phieu_yeu_cau_mua_hang(self):
         bid = self.batch(self.dry, "L-QL", 300, 20, "DRY")
+        po_before = self.val("SELECT COUNT(*) FROM pos")
         s = self.login("luu01")
         self.assertEqual(s.post("/api/storage/counts", json={"batch_id": bid}).status_code, 200)
         cid = self.val("SELECT id FROM cycle_counts WHERE batch_id=?", (bid,))
         s.post(f"/api/storage/counts/{cid}/submit", json={"q_physical": 15})
         self.assertEqual(s.post(f"/api/storage/counts/{cid}/approve", json={"action": "approve"}).status_code, 403)
-        self.assertEqual(s.post("/api/pos/reorder", json={"product_id": self.dry, "qty": 50}).status_code, 403)
+        # Nhóm 2 (Lưu kho) KHÔNG được tự tạo PO; chỉ được lập Phiếu Yêu cầu Đặt hàng gửi Bộ phận Mua hàng
+        self.assertEqual(s.post("/api/pos", json={"product_id": self.dry, "qty": 50}).status_code, 403)
+        r_pr = s.post("/api/storage/purchase-requests", json={
+            "items": [{"product_id": self.dry, "qty": 50, "item_note": "Dưới ROP"}, {"product_id": self.chl, "qty": 30}],
+            "needed_date": day(2), "note": "Chuyển Bộ phận Mua hàng lên đơn PO",
+        })
+        self.assertEqual(r_pr.status_code, 200, r_pr.get_json())
+        pr_id = r_pr.get_json()["id"]
+        self.assertEqual(r_pr.get_json()["status"], "pending")
+        # Lập phiếu yêu cầu đặt hàng KHÔNG tự sinh dòng nào trong bảng pos
+        self.assertEqual(self.val("SELECT COUNT(*) FROM pos"), po_before)
+        # Nhóm 2 không được tự phê duyệt phiếu yêu cầu đặt hàng hoặc xem Dashboard toàn kho
+        self.assertEqual(s.post(f"/api/storage/purchase-requests/{pr_id}/approve", json={"action": "approve"}).status_code, 403)
         self.assertEqual(s.get("/api/dashboard").status_code, 403)
+
         a = self.login("admin")
         self.assertEqual(a.post(f"/api/storage/counts/{cid}/approve", json={"action": "approve"}).status_code, 200)
-        self.assertEqual(a.post("/api/pos/reorder", json={"product_id": self.dry, "qty": 50}).status_code, 200)
+        r_app = a.post(f"/api/storage/purchase-requests/{pr_id}/approve", json={"action": "approve", "note": "Đồng ý chuyển Mua hàng"})
+        self.assertEqual(r_app.status_code, 200, r_app.get_json())
+        self.assertEqual(r_app.get_json()["status"], "approved")
+        # Phê duyệt phiếu cũng chỉ xác nhận chứng từ chuyển giao Bộ phận Mua hàng, KHÔNG tự sinh PO trong kho
+        self.assertEqual(self.val("SELECT COUNT(*) FROM pos"), po_before)
+        prs = s.get("/api/storage/purchase-requests").get_json()["items"]
+        self.assertEqual(len(prs), 1)
+        self.assertEqual((prs[0]["item_count"], prs[0]["total_qty"], prs[0]["status"]), (2, 80, "approved"))
+        self.assertGreater(prs[0]["total_amount"], 0)
         self.ledger_ok()
 
 
@@ -293,6 +405,70 @@ class StorageTest(Base):
         intel = s.get("/api/storage/intel").get_json()
         self.assertIn("demand", intel)
         self.assertEqual(s.post("/api/storage/slot-suggest", json={"product_id": self.dry, "qty": 5}).status_code, 200)
+        self.ledger_ok()
+
+    def test_quyen_ra_quyet_dinh_nhom_2_tren_ca_5_nghiep_vu(self):
+        """Nhóm 2 tinh chỉnh tham số công thức, chỉnh định mức SKU, chọn lô QC, tự kết luận RCA kiểm kê và lập quyết định SLOB/Phiếu hủy 03-HH."""
+        b1 = self.batch(self.dry, "L-DEC1", 20, 40, "DRY")
+        b2 = self.batch(self.chl, "L-DEC2", -2, 12, "CHL")   # lô hết hạn chờ quyết định hủy
+        s = self.login("luu01")
+
+        # 1. Tinh chỉnh tham số phân tích qua GET /api/storage/intel
+        intel = s.get("/api/storage/intel?horizon=21&model_override=WMA&min_roi=1.2&rw_exp=40&fast_dio=10").get_json()
+        self.assertEqual(intel["capacity"]["applied_params"]["min_roi"], 1.2)
+        self.assertEqual(intel["slob"]["applied_params"]["fast_dio"], 10)
+        self.assertTrue(all("WMA" in d["model"] or "Ước lượng nền" in d["model"] for d in intel["demand"]))
+
+        # 2. Quyết định điều chỉnh định mức SKU (SS, Lead time, FEFO)
+        r_pol = s.post(f"/api/storage/products/{self.dry}/policy", json={"safety": 65, "lead_days": 4, "fefo_days": 30, "note": "Tăng SS mùa cao điểm"})
+        self.assertEqual(r_pol.status_code, 200, r_pol.get_json())
+        self.assertEqual(self.val("SELECT safety FROM products WHERE id=?", (self.dry,)), 65)
+        self.assertEqual(self.val("SELECT lead_days FROM products WHERE id=?", (self.dry,)), 4)
+
+        # 3. Quyết định QC nhiều lô cùng đợt
+        self.assertEqual(s.post("/api/inventory/bulk-quality", json={"batch_ids": [b1], "q_status": "hold", "note": "Rà soát cảm quan"}).status_code, 200)
+        self.assertEqual(self.val("SELECT q_status FROM batches WHERE id=?", (b1,)), "hold")
+        self.assertEqual(s.post("/api/inventory/bulk-quality", json={"batch_ids": [b1], "q_status": "ok", "note": "Đạt chuẩn trở lại"}).status_code, 200)
+
+        # 4. Mở kiểm kê theo lô chọn, xem gợi ý RCA và Nhóm 2 tự chốt kết luận RCA + quyết định trình duyệt
+        self.assertEqual(s.post("/api/storage/counts/batch-open", json={"batch_ids": [b1], "note": "Đợt kiểm kê chủ động"}).status_code, 200)
+        cid = self.val("SELECT id FROM cycle_counts WHERE batch_id=?", (b1,))
+        pv = s.post(f"/api/storage/counts/{cid}/rca-preview", json={"q_physical": 36}).get_json()
+        self.assertEqual(pv["variance"], -4)
+        self.assertTrue(len(pv["candidates"]) >= 1)
+        r_sub = s.post(f"/api/storage/counts/{cid}/submit", json={
+            "q_physical": 36, "decision": "submit_approve",
+            "confirmed_rca": "Phát hiện 4 thùng rách bao bì đã tách riêng tại kệ", "note": "Đã chụp ảnh đối chứng",
+        })
+        self.assertEqual(r_sub.status_code, 200, r_sub.get_json())
+        self.assertEqual(self.val("SELECT status FROM cycle_counts WHERE id=?", (cid,)), "pending_approve")
+        self.assertIn("Phát hiện 4 thùng", self.val("SELECT confirmed_rca FROM cycle_counts WHERE id=?", (cid,)))
+        self.assertEqual(self.login("admin").post(f"/api/storage/counts/{cid}/approve", json={"action": "approve"}).status_code, 200)
+        self.assertEqual(self.val("SELECT qty FROM batches WHERE id=?", (b1,)), 36)
+
+        # 5. Quyết định xử lý SLOB (đẩy xả FEFO) & Lập Phiếu Hủy Hàng Mẫu 03-HH (chỉ Quản lý kho mới duyệt trừ tồn)
+        r_promo = s.post("/api/storage/slob-decisions", json={
+            "action_type": "promo_push", "batch_id": b1, "qty": 20, "discount_pct": 25,
+            "target_channel": "Kênh tạp hóa (chuẩn ≥40% HSD)", "reason": "Ưu tiên đẩy trước hạn",
+        })
+        self.assertEqual(r_promo.status_code, 200, r_promo.get_json())
+        self.assertEqual(r_promo.get_json()["status"], "applied")
+
+        r_disp = s.post("/api/storage/slob-decisions", json={
+            "action_type": "dispose", "batch_id": b2, "qty": 12,
+            "cause_tags": "Hết hạn sử dụng", "method": "Tiêu hủy theo quy định", "reason": "Lô sữa mát quá hạn 2 ngày",
+        })
+        self.assertEqual(r_disp.status_code, 200, r_disp.get_json())
+        did = r_disp.get_json()["id"]
+        self.assertEqual(r_disp.get_json()["status"], "pending")
+        self.assertEqual(self.val("SELECT q_status FROM batches WHERE id=?", (b2,)), "quarantine")
+        self.assertEqual(self.val("SELECT qty FROM batches WHERE id=?", (b2,)), 12)   # chưa trừ tồn khi chưa duyệt
+        self.assertEqual(s.post(f"/api/storage/slob-decisions/{did}/approve", json={"action": "approve"}).status_code, 403)
+
+        a = self.login("admin")
+        self.assertEqual(a.post(f"/api/storage/slob-decisions/{did}/approve", json={"action": "approve"}).status_code, 200)
+        self.assertEqual(self.val("SELECT qty FROM batches WHERE id=?", (b2,)), 0)
+        self.assertEqual(self.val("SELECT status FROM slob_decisions WHERE id=?", (did,)), "approved")
         self.ledger_ok()
 
 
@@ -350,6 +526,125 @@ class OutboundTest(Base):
         r = a.post("/api/orders", json={"product_id": self.dry, "qty": 5, "customer": "Khách lạ", "strict_stock": True})
         self.assertEqual(r.status_code, 400)
         self.assertIn("Rule 100%", r.get_json()["error"])
+
+    def test_phieu_huy_gop_03hh_va_phieu_tra_hang_04th(self):
+        """Kiểm thử Phiếu Hủy Hàng nhiều dòng (Mẫu 03-HH) và Phiếu Trả Hàng 2 chiều (Mẫu 04-TH: Khách trả / Xuất trả NCC)."""
+        b_exp1 = self.batch(self.chl, "L-EXP-A", -3, 6, "CHL")
+        b_exp2 = self.batch(self.dry, "L-EXP-B", -1, 4, "DRY")
+        b_sup = self.batch(self.cos, "L-SUP-RET", 200, 12, "COS")
+
+        luu = self.login("luu01")
+        adm = self.login("admin")
+        xuat = self.login("xuat01")
+        nhap = self.login("nhap01")
+        soan = self.login("soan01")
+
+        # 1. Mẫu 03 - HH: Lập Phiếu Hủy Hàng gộp 2 lô khác nhau trên cùng 1 phiếu PHH-...
+        r_phh = luu.post("/api/storage/slob-decisions", json={
+            "action_type": "dispose",
+            "cause_tags": "Hết hạn sử dụng, Hư hỏng / Bể vỡ",
+            "reason": "Gộp 2 lô hết hạn xuất hủy định kỳ",
+            "items": [{"batch_id": b_exp1, "qty": 2}, {"batch_id": b_exp2, "qty": 3}],
+        })
+        self.assertEqual(r_phh.status_code, 200, r_phh.get_json())
+        phh = r_phh.get_json()
+        self.assertTrue(phh["disp_no"].startswith("PHH-"))
+        self.assertEqual(self.val("SELECT COUNT(*) FROM slob_decision_items WHERE dec_id=?", (phh["id"],)), 2)
+        self.assertEqual(adm.post(f"/api/storage/slob-decisions/{phh['id']}/approve", json={"action": "approve"}).status_code, 200)
+        self.assertEqual(self.val("SELECT qty FROM batches WHERE id=?", (b_exp1,)), 4)
+        self.assertEqual(self.val("SELECT qty FROM batches WHERE id=?", (b_exp2,)), 1)
+
+        # 2. Mẫu 04 - TH (customer_in): Khách hàng trả 2 mặt hàng về kho -> tạo lô Hold + treo chờ Nhóm 2 xếp kệ
+        self.assertEqual(soan.post("/api/returns", json={}).status_code, 403)   # soạn hàng không có quyền ret.manage
+        r_cust = xuat.post("/api/returns", json={
+            "return_type": "customer_in",
+            "partner_name": "Siêu thị Mini Mart Q7",
+            "contact_person": "Lê Hoàng Phúc",
+            "orig_doc_no": "PXK-20261129-01",
+            "reason": "Khách hoàn trả hàng nguyên kiện còn hạn",
+            "items": [
+                {"product_id": self.dry, "doc_qty": 4, "actual_qty": 4, "exp": day(180)},
+                {"product_id": self.chl, "doc_qty": 3, "actual_qty": 3, "exp": day(25)},
+            ],
+        })
+        self.assertEqual(r_cust.status_code, 200, r_cust.get_json())
+        self.assertTrue(r_cust.get_json()["pth_no"].startswith("PTH-"))
+        board = xuat.get("/api/outbound/board").get_json()
+        self.assertEqual(len(board["returns"]), 1)
+        self.assertEqual(board["returns"][0]["total_actual_qty"], 7)
+
+        # Kiểm tra lô khách trả đang ở trạng thái 'hold' và chưa có vị trí kệ (zone=NULL)
+        ret_bid = board["returns"][0]["items"][0]["batch_id"]
+        self.assertEqual(self.con.execute("SELECT zone, bin, q_status FROM batches WHERE id=?", (ret_bid,)).fetchone()[:], (None, None, "hold"))
+        self.assertEqual(luu.post(f"/api/inventory/{ret_bid}/quality", json={"q_status": "ok", "note": "QC hàng hoàn đạt"}).status_code, 200)
+        self.assertEqual(luu.post(f"/api/storage/batches/{ret_bid}/putaway", json={}).status_code, 200)
+
+        # 3. Mẫu 04 - TH (supplier_out): Xuất trả lại Nhà cung cấp có gắn lô tồn -> trừ tồn kho chuẩn xác
+        r_sup = nhap.post("/api/returns", json={
+            "return_type": "supplier_out",
+            "partner_name": "NCC Hóa Phẩm Xanh",
+            "orig_doc_no": "PO-009",
+            "reason": "Xuất trả lô phát hiện lỗi bao bì cho NCC",
+            "items": [{"product_id": self.cos, "batch_id": b_sup, "doc_qty": 5, "actual_qty": 5}],
+        })
+        self.assertEqual(r_sup.status_code, 200, r_sup.get_json())
+        self.assertEqual(self.val("SELECT qty FROM batches WHERE id=?", (b_sup,)), 7)
+        self.assertEqual(len(nhap.get("/api/returns?type=supplier_out").get_json()), 1)
+        self.ledger_ok()
+
+
+class PickingPackingTest(Base):
+    def test_luong_day_du_nhom_3_tu_pick_list_den_ban_dong_goi_a6(self):
+        """Kiểm thử API end-to-end Nhóm 3 hợp nhất: Pick List -> quét kệ -> báo sự cố tự mở kiểm kê -> Scan-to-Verify -> đóng gói trừ vật tư."""
+        self.batch(self.dry, "L-PK-01", 200, 15, "DRY")
+        self.batch(self.dry, "L-PK-02", 250, 20, "DRY")
+        sh = self.login("xuat01")
+        pk = self.login("soan01")
+        s1 = self.so(sh, self.dry, 6, "Cửa hàng A", priority="express", cutoff_slot="12:00")
+
+        # Tạo Pick List Batch & gán Picker
+        r = pk.post("/api/picking/lists", json={"so_ids": [s1], "method": "batch", "assignee": "Đặng Thùy Dương"})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        pl_id = r.get_json()["pick_list_id"]
+
+        board = pk.get("/api/orders").get_json()
+        pl = next(x for x in board["pick_lists"] if x["id"] == pl_id)
+        stop = pl["stops"][0]
+
+        # Quét nhầm kệ & nhầm SKU -> 400
+        self.assertEqual(pk.post(f"/api/picking/lists/{pl_id}/scan-stop", json={
+            "pick_id": stop["pick_id"], "bin_code": "SAI-99", "sku_code": stop["sku"], "qty": 1,
+        }).status_code, 400)
+        self.assertEqual(pk.post(f"/api/picking/lists/{pl_id}/scan-stop", json={
+            "pick_id": stop["pick_id"], "bin_code": stop["loc"], "sku_code": "SKU-SAI", "qty": 1,
+        }).status_code, 400)
+
+        # Quét đúng kệ + SKU + đủ SL -> tự chuyển waiting_pack
+        ok_scan = pk.post(f"/api/picking/lists/{pl_id}/scan-stop", json={
+            "pick_id": stop["pick_id"], "bin_code": stop["loc"], "sku_code": stop["sku"], "qty": stop["qty"],
+        })
+        self.assertEqual(ok_scan.status_code, 200, ok_scan.get_json())
+        self.assertEqual(self.val("SELECT pack_status FROM sos WHERE id=?", (s1,)), "waiting_pack")
+
+        # Bàn đóng gói Scan-to-Verify: sai SKU & dư SL đều bị chặn 400
+        self.assertEqual(pk.post(f"/api/packing/orders/{s1}/verify", json={"sku_code": "SKU-NHAM", "qty": 1}).status_code, 400)
+        self.assertEqual(pk.post(f"/api/packing/orders/{s1}/verify", json={"sku_code": stop["sku"], "qty": 99}).status_code, 400)
+        v = pk.post(f"/api/packing/orders/{s1}/verify", json={"sku_code": stop["sku"], "qty": 6})
+        self.assertEqual(v.status_code, 200, v.get_json())
+        self.assertTrue(v.get_json()["done"])
+
+        # Hoàn tất đóng gói: trừ vật tư & lưu tracking_code
+        if not self.con.execute("SELECT 1 FROM pack_materials WHERE code='BOX-S'").fetchone():
+            self.con.execute(
+                "INSERT INTO pack_materials(code,name,dims,max_kg,for_cold,for_fragile,stock,min_stock) VALUES('BOX-S','Thùng S','20x15x10',10,0,0,50,10)"
+            )
+            self.con.commit()
+        comp = pk.post(f"/api/packing/orders/{s1}/complete", json={
+            "material_code": "BOX-S", "weight_kg": 8.5, "tracking_code": "VD-TEST-01",
+        })
+        self.assertEqual(comp.status_code, 200, comp.get_json())
+        self.assertEqual(self.val("SELECT pack_status FROM sos WHERE id=?", (s1,)), "packed")
+        self.assertEqual(pk.get("/api/picking/sla").status_code, 200)
 
 
 class CollabTest(Base):

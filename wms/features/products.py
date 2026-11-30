@@ -52,7 +52,8 @@ def api_product_del(pid):
         with con:
             lock(con)   # kiểm và xóa trong cùng 1 transaction: không ai kịp tạo PO/đơn cho SKU ở giữa
             used = sum(con.execute(f"SELECT COUNT(*) FROM {t} WHERE product_id=?", (pid,)).fetchone()[0]
-                       for t in ("batches", "pos", "sos"))
+                       for t in ("batches", "pos", "sos", "purchase_request_items", "slob_decisions",
+                                 "slob_decision_items", "po_discrepancies", "return_voucher_items"))
             if used:
                 raise ValueError("Không xóa được: sản phẩm đang có tồn kho hoặc đơn hàng")
             con.execute("DELETE FROM products WHERE id=?", (pid,))
