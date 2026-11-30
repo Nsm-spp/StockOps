@@ -175,12 +175,12 @@ function buildTipHtml(b) {
   const av = Math.max(0, b.qty - b.reserved);
   const leftTxt = b.left_days < 0 ? `Quá hạn ${-b.left_days} ngày` : `Còn ${b.left_days} ngày (${b.shelf_pct}%)`;
   const [qlb] = QC_NAME[b.q_status || "ok"] || ["Đạt chuẩn"];
-  return `<div><b>📍 ${esc(code(b))}</b> · ${esc(fc.spotText)} · <b>Hạng ${esc(b.abc || "B")}</b></div>
+  return `<div><b>${esc(code(b))}</b> · ${esc(fc.spotText)} · Hạng ${esc(b.abc || "B")}</div>
     <div style="margin-top:2px"><b>${esc(b.sku)}</b> — ${esc(b.name)}</div>
-    <div class="tp-sub">Ngành: ${esc(b.cat || "-")} · Lô: <b>${esc(b.batch_no)}</b> · ${esc(qlb)}${b.locked ? " · 🔒 Khóa KK" : ""}</div>
+    <div class="tp-sub">Ngành: ${esc(b.cat || "-")} · Lô: <b>${esc(b.batch_no)}</b> · ${esc(qlb)}${b.locked ? " · Khóa kiểm kê" : ""}</div>
     <div class="tp-row">
       <span>HSD: <b>${esc(dmy(b.exp))}</b> (${esc(leftTxt)})</span>
-      <span>KD: <b>${num(av)}/${num(b.qty)}</b> ${esc(b.unit || "th")}</span>
+      <span>Khả dụng: <b>${num(av)}/${num(b.qty)}</b> ${esc(b.unit || "th")}</span>
     </div>`;
 }
 
@@ -188,13 +188,13 @@ function buildTipHtml(b) {
 function renderSubbar() {
   const allBins = Object.values(bins);
   const chips = [
-    ["all", `Tất cả trên kệ (${allBins.length})`],
-    ["near", `⚠ Cận date (${allBins.filter((b) => matchQuickFilter(b, "near")).length})`],
-    ["expired", `🔴 Hết hạn (${allBins.filter((b) => matchQuickFilter(b, "expired")).length})`],
-    ["reserved", `📌 Đang giữ SO (${allBins.filter((b) => matchQuickFilter(b, "reserved")).length})`],
-    ["qc_lock", `🔒 Cách ly / Khóa (${allBins.filter((b) => matchQuickFilter(b, "qc_lock")).length})`],
-    ["abc_a", `⭐ Hạng A (${allBins.filter((b) => matchQuickFilter(b, "abc_a")).length})`],
-    ["fragile", `🍷 Dễ vỡ (${allBins.filter((b) => matchQuickFilter(b, "fragile")).length})`],
+    ["all", `Tất cả (${allBins.length})`],
+    ["near", `Cận date (${allBins.filter((b) => matchQuickFilter(b, "near")).length})`],
+    ["expired", `Hết hạn (${allBins.filter((b) => matchQuickFilter(b, "expired")).length})`],
+    ["reserved", `Đang giữ (${allBins.filter((b) => matchQuickFilter(b, "reserved")).length})`],
+    ["qc_lock", `Cách ly / Khóa (${allBins.filter((b) => matchQuickFilter(b, "qc_lock")).length})`],
+    ["abc_a", `Hạng A (${allBins.filter((b) => matchQuickFilter(b, "abc_a")).length})`],
+    ["fragile", `Dễ vỡ (${allBins.filter((b) => matchQuickFilter(b, "fragile")).length})`],
   ];
   const cats = [...new Set(allBins.map((b) => b.cat).filter(Boolean))].sort();
   return chips.map(([k, label]) =>
@@ -205,7 +205,7 @@ function renderSubbar() {
         ${cats.map((c) => `<option value="${esc(c)}" ${catFilter === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
       </select>`
     + (mode === "3d"
-      ? `<button type="button" class="wh-chip ${showLabels3d ? "on" : ""}" style="margin-left:auto" onclick="whToggleLabels()">🏷 Nhãn SKU trên kệ 3D: ${showLabels3d ? "Bật" : "Tắt"}</button>`
+      ? `<button type="button" class="wh-chip ${showLabels3d ? "on" : ""}" style="margin-left:auto" onclick="whToggleLabels()">Nhãn kệ 3D: ${showLabels3d ? "Bật" : "Tắt"}</button>`
       : "");
 }
 
@@ -253,10 +253,10 @@ function info() {
 
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px">
         <button type="button" class="btn sm ghost" onclick="whPick(null)">← Danh sách (${activeKeys.length})</button>
-        ${mode === "3d" ? `<button type="button" class="btn sm" onclick="whFocusBin('${sel}')">🎯 Cận cảnh kệ 3D</button>` : ""}
+        ${mode === "3d" ? `<button type="button" class="btn sm" onclick="whFocusBin('${sel}')">Phóng to ô kệ</button>` : ""}
       </div>
 
-      <div class="pane" style="margin-bottom:12px;background:var(--primary-bg);border-color:#bfdbfe">
+      <div class="pane" style="margin-bottom:12px;background:var(--primary-bg);border-color:var(--line-2)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <div><b style="font-size:1.05rem">${loc(b.zone.code, b.bin)}</b> · <b>${esc(b.zone.name)}</b></div>
           <span class="tag info">Hạng ${esc(b.abc || "B")}</span>
@@ -269,8 +269,8 @@ function info() {
       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
         <span class="tag ${qcls}">${esc(qlb)}</span>
         ${expTag(b.exp, d.today, d.near)}
-        ${b.locked ? `<span class="tag bad">🔒 Đang khóa kiểm kê</span>` : ""}
-        ${b.fragile ? `<span class="tag warn">🍷 Dễ vỡ</span>` : ""}
+        ${b.locked ? `<span class="tag bad">Đang khóa kiểm kê</span>` : ""}
+        ${b.fragile ? `<span class="tag warn">Dễ vỡ</span>` : ""}
       </div>
 
       <dl class="kv">
@@ -334,9 +334,9 @@ function info() {
           <span style="font-size:.8rem">KD <b>${num(g.totAv)}</b>/${num(g.totQty)} ${esc(g.unit)}</span>
         </div>
         <div style="font-size:.82rem;margin-top:2px;font-weight:500">${esc(g.name)}</div>
-        <small style="color:var(--muted);display:block">${esc(g.cat || "")} · Nằm tại <b>${g.bins.length} ô kệ</b> (bấm để định vị 3D):</small>
+        <small style="color:var(--muted);display:block">${esc(g.cat || "")} · ${g.bins.length} ô kệ:</small>
         <div class="wh-bin-pills">
-          ${g.bins.map(([k, bi]) => `<span class="wh-bin-pill" onclick="event.stopPropagation(); whFocusBin('${k}')">📍 ${esc(code(bi))} (${num(bi.qty)})</span>`).join("")}
+          ${g.bins.map(([k, bi]) => `<span class="wh-bin-pill" onclick="event.stopPropagation(); whFocusBin('${k}')">${esc(code(bi))} (${num(bi.qty)})</span>`).join("")}
         </div>
       </div>`).join("");
   } else {
@@ -345,7 +345,7 @@ function info() {
       const fc = fullCoords(it);
       return `<button type="button" class="wh-dir-item" onclick="whFocusBin('${k}')">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-          <span><b>📍 ${esc(code(it))}</b> <small style="color:var(--muted)">(${esc(fc.spotText)})</small></span>
+          <span><b>${esc(code(it))}</b> <small style="color:var(--muted)">(${esc(fc.spotText)})</small></span>
           ${expTag(it.exp, d.today, d.near)}
         </div>
         <div style="font-size:.83rem;margin-top:3px"><b>${esc(it.sku)}</b> — ${esc(it.name)}</div>
@@ -358,13 +358,13 @@ function info() {
   }
 
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
-      <h2 style="margin:0;font-size:1rem">Định vị hàng hóa (${items.length} ô)</h2>
+      <h2 style="margin:0;font-size:1rem">Hàng trên kệ (${items.length} ô)</h2>
       <small style="color:var(--text-2);font-weight:600">${num(totQty)} thùng</small>
     </div>
-    <p class="note" style="margin:0 0 8px;font-size:.78rem">Bấm vào bất kỳ sản phẩm hoặc mã vị trí nào bên dưới để <b>camera 3D tự động bay tới và cắm ghim định vị</b> ngay trên kệ.</p>
+    <p class="note" style="margin:0 0 8px;font-size:.78rem">Chọn sản phẩm hoặc mã ô để định vị nhanh trên sơ đồ.</p>
     <div class="tabs" style="margin-bottom:10px;padding-bottom:6px">
-      <button type="button" class="${dirTab === "sku" ? "on" : ""}" style="min-height:30px;padding:4px 10px;font-size:.78rem" onclick="whDirTab('sku')">Gom theo Mã SKU</button>
-      <button type="button" class="${dirTab === "bin" ? "on" : ""}" style="min-height:30px;padding:4px 10px;font-size:.78rem" onclick="whDirTab('bin')">Theo từng Ô kệ / FEFO</button>
+      <button type="button" class="${dirTab === "sku" ? "on" : ""}" style="min-height:30px;padding:4px 10px;font-size:.78rem" onclick="whDirTab('sku')">Theo mã SKU</button>
+      <button type="button" class="${dirTab === "bin" ? "on" : ""}" style="min-height:30px;padding:4px 10px;font-size:.78rem" onclick="whDirTab('bin')">Theo ô kệ</button>
     </div>
     <div>${listHtml}</div>`;
 }
@@ -427,14 +427,14 @@ async function stage() {
         zone: b.zone.code,
         bin: b.bin,
         shortLabel: `${b.sku} · ${b.qty}`,
-        pinLines: [`📍 ${code(b)} · ${b.sku} (${num(b.qty)} ${b.unit || "th"})`, `${b.name.slice(0, 34)}${b.name.length > 34 ? "…" : ""}`],
+        pinLines: [`${code(b)} · ${b.sku} (${num(b.qty)} ${b.unit || "th"})`, `${b.name.slice(0, 34)}${b.name.length > 34 ? "…" : ""}`],
         tip: `${code(b)}, ${spot(b.bin, b.zone)}: ${b.sku}, ${num(b.qty)} thùng`,
         tipHtml: buildTipHtml(b),
       })),
       flow: fl,
     }, whPick);
     const out = view3d.outside ? `. ${view3d.outside} lô nằm ngoài sơ đồ` : "";
-    el.insertAdjacentHTML("beforeend", `<div class="wh-note">Rê chuột lên kệ để xem thẻ thông tin nhanh · Bấm sản phẩm bên phải để camera bay tới tận ô kệ${out}</div>`);
+    el.insertAdjacentHTML("beforeend", `<div class="wh-note">Kéo để xoay, cuộn để phóng to · Chọn ô bên phải để định vị trên kệ${out}</div>`);
     if (zone) view3d.focus(zone);
     apply();
     if (sel && bins[sel]) view3d.focusBin(sel);
@@ -526,8 +526,8 @@ async function render() {
     if (f && f.size === 1) sel = [...f][0];
   }
   return `<div class="wh-bar"><h1>Sơ đồ kho</h1>
-      <input id="whSearchInput" type="search" value="${esc(q)}" placeholder="Tìm mã SKU, tên SP, ngành hàng, NCC, barcode, số lô, kệ..." aria-label="Tìm kiếm hàng hóa trên sơ đồ kho" oninput="whFind(this.value)">
-      ${can("vision.scan") ? `<button type="button" class="btn sm ghost" onclick="whScanLocate()">📷 Quét ảnh tìm kệ</button>` : ""}
+      <input id="whSearchInput" type="search" value="${esc(q)}" placeholder="Tìm SKU, tên hàng, NCC, số lô, ô kệ..." aria-label="Tìm kiếm hàng hóa trên sơ đồ kho" oninput="whFind(this.value)">
+      ${can("vision.scan") ? `<button type="button" class="btn sm ghost" onclick="whScanLocate()">Quét ảnh tìm kệ</button>` : ""}
       <span id="whColor">${seg("Tô màu theo", [["exp", "Hạn dùng"], ["abc", "Hạng ABC"], ["status", "Trạng thái"], ["fill", "Mức đầy"]], color, "whColor")}</span>
       <span id="whMode">${seg("Chế độ xem", [["2d", "2D"], ["3d", "3D"]], mode, "whMode")}</span></div>
     <div class="wh-subbar" id="whSubbar"></div>

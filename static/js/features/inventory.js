@@ -1486,10 +1486,10 @@ async function openPutawayModal(bid) {
       const tagBox = document.getElementById("putCompareTag");
       if (!tagBox) return;
       if (top1 && cur === top1.loc) {
-        tagBox.innerHTML = `<span class="tag ok">✓ Đang chọn Phương án tối ưu #1 (${esc(top1.loc)} · ${esc(top1.spot)} · ${top1.score} điểm)</span>`;
+        tagBox.innerHTML = `<span class="tag ok">Đang chọn vị trí đề xuất #1 (${esc(top1.loc)} · ${esc(top1.spot)} · ${top1.score} điểm)</span>`;
       } else if (cur) {
         const foundBin = (res.all_bins || []).find((x) => x.loc === cur);
-        tagBox.innerHTML = `<span class="tag info">✎ Nhóm 2 tinh chỉnh sang vị trí ${esc(cur)}${foundBin ? ` (${esc(foundBin.spot)} · ${foundBin.score} điểm)` : ""}${top1 ? ` thay cho đề xuất #1 (${esc(top1.loc)})` : ""}</span>`;
+        tagBox.innerHTML = `<span class="tag info">Chuyển sang vị trí ${esc(cur)}${foundBin ? ` (${esc(foundBin.spot)} · ${foundBin.score} điểm)` : ""}${top1 ? ` thay cho ${esc(top1.loc)}` : ""}</span>`;
       } else {
         tagBox.innerHTML = `<span class="tag warn">Hãy chọn hoặc nhập mã ô kệ đích</span>`;
       }
@@ -1584,29 +1584,28 @@ function openDiscrepancyModal(did) {
   }
   const amtOk = d.diff_amount === 0;
   const DISC_ST = {
-    pending: ["⚠ Đang chờ Nhóm 2 ra quyết định", "bad"],
-    accepted: ["✓ Nhóm 2 đã chấp nhận thực nhập", "ok"],
-    quarantined: ["⚠ Nhóm 2 nhận vào Khu Cách ly QC", "warn"],
-    rejected: ["✕ Nhóm 2 từ chối — Đã lập RTV trả NCC", "bad"],
+    pending: ["Chờ xử lý", "bad"],
+    accepted: ["Đã chấp nhận thực nhập", "ok"],
+    quarantined: ["Nhận vào Cách ly QC", "warn"],
+    rejected: ["Từ chối — Đã lập RTV trả NCC", "bad"],
   };
   const [stLb, stCls] = DISC_ST[d.status] || [d.status, ""];
   const defDecision = expExpired || !tempOk || !skuOk ? (d.actual_qty > 0 && !expExpired ? "accept_quarantine" : "reject_all") : (d.actual_qty > 0 ? "accept_actual" : "reject_all");
 
   openModal(`<div class="head card-head" style="margin-bottom:8px">
-      <h2>Đối chiếu lệch Phiếu Mua Hàng ${esc(d.po_no)} (${esc(d.disc_no)}) <span class="tag ${stCls}">${stLb}</span></h2>
-      <span class="tag info">Quyết định thuộc Nhóm 2 (Lưu kho &amp; Kiểm soát tồn)</span>
+      <h2>Đối chiếu lệch ${esc(d.po_no)} (${esc(d.disc_no)}) <span class="tag ${stCls}">${stLb}</span></h2>
     </div>
 
     <div class="xl-verdict bad" style="margin-top:4px">
-      <b>⚠ HỒ SƠ CẢNH BÁO TỪ KHÂU NHẬN HÀNG (${esc(d.reported_name)} — ${dmyt(d.created_at)}):</b>
-      Phát hiện <b>${(d.mismatches || []).length} chỉ tiêu không trùng khớp</b> với Phiếu Mua Hàng <b>${esc(d.po_no)}</b> của Bộ phận Mua hàng (NCC: <b>${esc(d.supplier || "-")}</b>${d.plate ? ` · Xe ${esc(d.plate)}` : ""}).
-      ${d.inbound_note ? `<div style="margin-top:4px"><i>Ghi chú hiện trường tại Dock: "${esc(d.inbound_note)}"</i></div>` : ""}
+      <b>Hồ sơ lệch từ khâu nhận hàng (${esc(d.reported_name)} — ${dmyt(d.created_at)}):</b>
+      Có <b>${(d.mismatches || []).length} chỉ tiêu không khớp</b> với <b>${esc(d.po_no)}</b> (NCC: <b>${esc(d.supplier || "-")}</b>${d.plate ? ` · Xe ${esc(d.plate)}` : ""}).
+      ${d.inbound_note ? `<div style="margin-top:4px"><i>Ghi chú tại Dock: "${esc(d.inbound_note)}"</i></div>` : ""}
     </div>
 
     <div class="xl-sheet">
       <div class="xl-bar">
-        <b>📊 BẢNG ĐỐI CHIẾU 2 BÊN KIỂU EXCEL (Ô MÀU ĐỎ = KHÔNG TRÙNG KHỚP VỚI PHIẾU MUA HÀNG)</b>
-        <span>Mã tham chiếu: <b>${esc(d.disc_no)}</b></span>
+        <b>Bảng đối chiếu 2 bên (Ô đỏ là chỉ tiêu không khớp PO)</b>
+        <span>Mã hồ sơ: <b>${esc(d.disc_no)}</b></span>
       </div>
       <div class="scroll">
         <table class="xl-tbl">
@@ -1755,10 +1754,10 @@ async function render() {
   const pendDispCount = slobDecs.filter((r) => r.status === "pending").length;
 
   const tabs = `<div class="tabs">
-    <button class="${tab === "lots" ? "on" : ""}" onclick="invTab('lots')">1. Bảo quản lô &amp; điều chuyển${pendDiscs.length ? ` (⚠ ${pendDiscs.length} lệch PO)` : ""}</button>
+    <button class="${tab === "lots" ? "on" : ""}" onclick="invTab('lots')">1. Tồn kho theo lô${pendDiscs.length ? ` (${pendDiscs.length} lệch PO)` : ""}</button>
     <button class="${tab === "slot" ? "on" : ""}" onclick="invTab('slot')">2. Xếp kệ &amp; dời kệ${pendingLots.length ? ` (${pendingLots.length} chờ xếp)` : ""}</button>
     <button class="${tab === "rop" ? "on" : ""}" onclick="invTab('rop')">3. Dự báo &amp; yêu cầu đặt hàng${pendPrCount ? ` (${pendPrCount} chờ duyệt)` : ""}</button>
-    <button class="${tab === "cnt" ? "on" : ""}" onclick="invTab('cnt')">4. Kiểm kê &amp; kết luận RCA</button>
+    <button class="${tab === "cnt" ? "on" : ""}" onclick="invTab('cnt')">4. Kiểm kê &amp; RCA</button>
     <button class="${tab === "slob" ? "on" : ""}" onclick="invTab('slob')">5. Hàng chậm bán &amp; hủy hàng${pendDispCount ? ` (${pendDispCount} chờ duyệt)` : ""}</button>
   </div>`;
 
@@ -1768,23 +1767,23 @@ async function render() {
     const dRows = listToShow.map((d) => {
       const redTags = (d.mismatches || []).map((m) => `<span class="tag bad" style="margin:2px 4px 2px 0">${esc(m.diff_txt)}</span>`).join("");
       const stBadge = d.status === "pending"
-        ? `<span class="tag bad">Chờ Nhóm 2 quyết định</span>`
-        : (d.status === "rejected" ? `<span class="tag bad">Đã từ chối trả NCC</span>` : `<span class="tag ok">${d.status === "quarantined" ? "Nhận vào Cách ly QC" : "Đã chấp nhận nhập"}</span>`);
-      return `<tr style="${d.status === "pending" ? "background:#fff5f5" : ""}">
-        <td><b>${esc(d.disc_no)}</b> · <span class="loc">${esc(d.po_no)}</span><small>${dmyt(d.created_at)} · Kiểm hàng: ${esc(d.reported_name)}</small></td>
-        <td><b>${esc(d.sku)}</b> — ${esc(d.product_name)}<small>NCC: ${esc(d.supplier || "-")}</small></td>
+        ? `<span class="tag bad">Chờ xử lý</span>`
+        : (d.status === "rejected" ? `<span class="tag bad">Từ chối trả NCC</span>` : `<span class="tag ok">${d.status === "quarantined" ? "Nhập Cách ly QC" : "Đã chấp nhận"}</span>`);
+      return `<tr style="${d.status === "pending" ? "background:var(--bad-bg)" : ""}">
+        <td><b>${esc(d.disc_no)}</b> · <span class="loc">${esc(d.po_no)}</span><small>${dmyt(d.created_at)} · ${esc(d.reported_name)}</small></td>
+        <td><b>${esc(d.sku)}</b> — ${esc(d.product_name)}<small>${esc(d.supplier || "-")}</small></td>
         <td class="r">PO: <b>${num(d.po_qty)}</b> ${esc(d.po_uom)}<small>Thực đạt: <b style="color:${d.actual_qty === d.po_qty ? "var(--ok)" : "var(--bad)"}">${num(d.actual_qty)}</b>${d.dmg_qty ? ` · Lỗi: <b style="color:var(--bad)">${num(d.dmg_qty)}</b>` : ""}</small></td>
         <td>${redTags}${d.inbound_note ? `<small>${esc(d.inbound_note)}</small>` : ""}</td>
         <td>${stBadge}</td>
-        <td class="r"><button class="btn sm ${d.status === "pending" ? "red" : "ghost"}" onclick="openDiscrepancyModal(${d.id})">${d.status === "pending" && can("inv.adjust") ? "Đối chiếu &amp; Ra quyết định" : "Xem bảng đối chiếu"}</button></td>
+        <td class="r"><button class="btn sm ${d.status === "pending" ? "red" : "ghost"}" onclick="openDiscrepancyModal(${d.id})">${d.status === "pending" && can("inv.adjust") ? "Xem &amp; Xử lý" : "Chi tiết"}</button></td>
       </tr>`;
     }).join("");
-    return `<div class="card" style="${pendDiscs.length ? "border:2px solid var(--bad);background:#fffafa" : ""}">
+    return `<div class="card" style="${pendDiscs.length ? "border-color:var(--bad)" : ""}">
       <div class="head card-head">
-        <h2>${pendDiscs.length ? `⚠ Cảnh báo Lệch đối chiếu Phiếu Mua Hàng (PO) — Chờ Nhóm 2 ra quyết định (${pendDiscs.length})` : `Lịch sử đối chiếu lệch PO gần đây (${poDiscs.length})`}</h2>
-        <span class="tag ${pendDiscs.length ? "bad" : "ok"}">${pendDiscs.length ? "Chuyển giao từ khâu Nhận hàng — có chỉ tiêu không khớp PO" : "Không còn hồ sơ lệch PO chờ xử lý"}</span>
+        <h2>${pendDiscs.length ? `Hồ sơ lệch đối chiếu PO chờ xử lý (${pendDiscs.length})` : `Lịch sử đối chiếu lệch PO (${poDiscs.length})`}</h2>
+        <span class="tag ${pendDiscs.length ? "bad" : "ok"}">${pendDiscs.length ? "Cần xác nhận nhập / cách ly / trả NCC" : "Đã xử lý hết"}</span>
       </div>
-      ${table(["Mã biên bản / PO", "Mặt hàng & NCC", "Chuẩn PO vs Thực giao*", "Các chỉ tiêu báo đỏ (Lệch PO)", "Trạng thái", "Quyết định Nhóm 2*"], dRows)}
+      ${table(["Mã biên bản / PO", "Mặt hàng & NCC", "PO vs Thực giao*", "Chỉ tiêu lệch", "Trạng thái", "Thao tác*"], dRows)}
     </div>`;
   };
 
@@ -1794,11 +1793,11 @@ async function render() {
       const [qlb, qcls] = QC_TAG[b.q_status] || [b.q_status, ""];
       const top = b.top_slot;
       const hintTxt = top
-        ? `<span class="loc">${esc(top.loc)}</span> <b>${esc(top.spot)}</b><small>Điểm tối ưu: ${top.score} · ${(top.reasons || []).slice(0, 2).map(esc).join(" · ")}</small>`
+        ? `<span class="loc">${esc(top.loc)}</span> <b>${esc(top.spot)}</b><small>Điểm ${top.score} · ${(top.reasons || []).slice(0, 2).map(esc).join(" · ")}</small>`
         : `<span class="tag warn">Cần kiểm tra sức chứa</span>`;
       const actHtml = can("inv.adjust")
-        ? `<button class="btn sm ok" onclick="openPutawayModal(${b.id})">Tinh chỉnh &amp; Chốt ô kệ</button>`
-        : `<span class="tag warn">Chờ Nhóm 2 (Lưu kho) quyết định</span>`;
+        ? `<button class="btn sm ok" onclick="openPutawayModal(${b.id})">Xếp vào kệ</button>`
+        : `<span class="tag warn">Chờ xếp kệ</span>`;
       return `<tr>
         <td><b>${esc(b.sku)}</b>${b.po_no ? ` <span class="loc">${esc(b.po_no)}</span>` : ""}<small>${esc(b.name)}</small></td>
         <td><b>${esc(b.batch_no)}</b><small>HSD ${dmy(b.exp)} (${b.shelf_pct}%)</small></td>
@@ -1810,12 +1809,12 @@ async function render() {
     }).join("");
     return `<div class="card" style="${pendingLots.length ? "border-color:var(--primary)" : ""}">
       <div class="head card-head">
-        <h2>Hàng mới tiếp nhận chờ Nhóm 2 bố trí vào kệ (${pendingLots.length})</h2>
-        <span class="tag ${pendingLots.length ? "warn" : "ok"}">${pendingLots.length ? "Bàn giao từ Nhóm 1 — chờ Nhóm 2 chốt vị trí" : "Không còn lô treo chờ xếp kệ"}</span>
+        <h2>Hàng mới nhận chờ xếp kệ (${pendingLots.length})</h2>
+        <span class="tag ${pendingLots.length ? "warn" : "ok"}">${pendingLots.length ? "Chờ phân bổ vị trí kệ" : "Không có lô chờ xếp"}</span>
       </div>
       ${pendingLots.length
-        ? table(["SKU / PO", "Số lô & HSD", "Số lượng*", "Chất lượng", "Đề xuất tham khảo #1", "Quyết định Nhóm 2"], pRows)
-        : `<p class="note" style="margin:0">Khi Nhóm 1 (Nhập hàng) bấm Nhận hàng tại Dock, lô hàng chưa tự vào kệ mà treo tại đây để Nhóm 2 tinh chỉnh công thức Slotting và chốt ô kệ.</p>`}
+        ? table(["SKU / PO", "Số lô & HSD", "Số lượng*", "Chất lượng", "Ô gợi ý", "Thao tác"], pRows)
+        : `<p class="note" style="margin:0">Lô hàng tiếp nhận tại Dock sẽ hiển thị tại đây để bố trí vào ô kệ.</p>`}
     </div>`;
   };
 
@@ -1825,8 +1824,8 @@ async function render() {
     const lotsRows = visibleLots.map((b) => {
       const [qlb, qcls] = QC_TAG[b.q_status] || [b.q_status, ""];
       const acts = can("inv.adjust") ? `<div class="tools" style="justify-content:flex-end">
-        <button class="btn sm ghost" onclick="invTransferModal(${b.id})" ${b.locked ? "disabled" : ""}>Quyết định chuyển ô</button>
-        <button class="btn sm ghost" onclick="invQc(${b.id})">Quyết định QC</button>
+        <button class="btn sm ghost" onclick="invTransferModal(${b.id})" ${b.locked ? "disabled" : ""}>Chuyển ô</button>
+        <button class="btn sm ghost" onclick="invQc(${b.id})">Đổi QC</button>
         <button class="btn sm ghost" onclick="invAdj(${b.id})" ${b.locked ? "disabled" : ""}>Điều chỉnh</button></div>` : "";
       return `<tr><td><b>${esc(b.sku)}</b><small>${esc(b.name)}</small></td>
         <td><b>${esc(b.batch_no)}</b>${b.locked ? ` <span class="tag info">Đang khóa</span>` : ""}</td>
@@ -1840,10 +1839,10 @@ async function render() {
     const trRows = (inv.transfers || []).map((t) => `<tr><td>${dmyt(t.created_at)}</td>
       <td><b>${esc(t.sku)}</b> · ${esc(t.batch_no)} (${num(t.qty)} thùng)</td>
       <td>${loc(t.from_zone, t.from_bin)} → ${loc(t.to_zone, t.to_bin)}</td>
-      <td><span class="tag ${t.status === "in_transit" ? "warn" : (t.status === "completed" ? "ok" : "")}">${t.status === "in_transit" ? "Đang vận chuyển (Chờ chốt đích)" : (t.status === "completed" ? "Đã nhập đích" : "Đã hủy")}</span><small>${esc(t.note)}</small></td>
+      <td><span class="tag ${t.status === "in_transit" ? "warn" : (t.status === "completed" ? "ok" : "")}">${t.status === "in_transit" ? "Đang chuyển (Chờ xác nhận)" : (t.status === "completed" ? "Đã nhập đích" : "Đã hủy")}</span><small>${esc(t.note)}</small></td>
       <td class="r">${t.status === "in_transit" && can("inv.adjust") ? `<div class="tools" style="justify-content:flex-end">
-        <button class="btn sm ok" onclick="run(() => api('/storage/transfers/${t.id}/confirm', 'POST', {action:'complete'}), 'Đã xác nhận nhập đích')">Xác nhận nhập đích</button>
-        <button class="btn sm ghost" onclick="run(() => api('/storage/transfers/${t.id}/confirm', 'POST', {action:'cancel'}), 'Đã hủy lệnh chuyển')">Hủy lệnh</button></div>` : esc(t.confirmed_by || "-")}</td></tr>`).join("");
+        <button class="btn sm ok" onclick="run(() => api('/storage/transfers/${t.id}/confirm', 'POST', {action:'complete'}), 'Đã xác nhận nhập đích')">Xác nhận đích</button>
+        <button class="btn sm ghost" onclick="run(() => api('/storage/transfers/${t.id}/confirm', 'POST', {action:'cancel'}), 'Đã hủy lệnh chuyển')">Hủy</button></div>` : esc(t.confirmed_by || "-")}</td></tr>`).join("");
 
     const envWarns = (intel.capacity.zones || []).filter((z) => !z.temp_ok);
     const hist = inv.txs.map((t) => `<tr><td>${dmyt(t.ts)}</td><td><span class="tag ${KIND[t.kind][1]}">${KIND[t.kind][0]}</span></td>
@@ -1851,80 +1850,80 @@ async function render() {
       <td>${esc(t.who || "Hệ thống")}</td></tr>`).join("");
 
     bodyHtml = `${envWarns.length ? `<div class="callout bad" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-        <div><b>Cảnh báo môi trường bảo quản:</b> ${envWarns.map((z) => `${esc(z.name)} đang ${z.temp}°C (chuẩn ${z.tmin}..${z.tmax}°C)`).join(" · ")}. Hệ thống chỉ cảnh báo, <b>không tự khóa cứng kho</b> — Nhóm 2 kiểm tra thực tế và ra quyết định khoanh vùng lô bị ảnh hưởng.</div>
-        ${can("inv.adjust") ? `<div class="tools">${envWarns.map((z) => `<button class="btn sm red" onclick="openBulkQcModal('${esc(z.code)}')">Xử lý lô khu ${esc(z.code)}</button>`).join("")}</div>` : ""}
+        <div><b>Nhiệt độ vượt ngưỡng:</b> ${envWarns.map((z) => `${esc(z.name)} đang ${z.temp}°C (chuẩn ${z.tmin}..${z.tmax}°C)`).join(" · ")}. Kiểm tra thực tế và chuyển trạng thái QC các lô bị ảnh hưởng.</div>
+        ${can("inv.adjust") ? `<div class="tools">${envWarns.map((z) => `<button class="btn sm red" onclick="openBulkQcModal('${esc(z.code)}')">Đổi QC khu ${esc(z.code)}</button>`).join("")}</div>` : ""}
       </div>` : ""}
       ${renderDiscrepancyCard()}
       ${renderPendingCard(false)}
       <div class="card">
         <div class="head card-head">
-          <h2>Tồn kho trên kệ, Trạng thái chất lượng &amp; Quyết định điều phối của Nhóm 2</h2>
+          <h2>Tồn kho theo lô trên kệ (${slottedLots.length})</h2>
           <div class="tools">
             ${slottedLots.length > 40 ? `<button class="btn sm ghost" onclick="invToggleLots()">${showAllLots ? "Thu gọn (40 lô)" : `Xem tất cả ${slottedLots.length} lô`}</button>` : ""}
-            ${can("inv.adjust") ? `<button class="btn sm ghost" onclick="openBulkQcModal()">Quyết định QC nhiều lô cùng đợt</button>` : ""}
+            ${can("inv.adjust") ? `<button class="btn sm ghost" onclick="openBulkQcModal()">Đổi QC hàng loạt</button>` : ""}
           </div>
         </div>
-        ${table(["Sản phẩm", "Lô", "Hạn dùng", "Chất lượng", "Vị trí", "Thực có*", "Đã giữ*", "Khả dụng*", "Quyết định Nhóm 2*"], lotsRows)}
-        ${!showAllLots && slottedLots.length > 40 ? `<p class="sub">Đang hiển thị 40 lô gần hạn nhất trong tổng ${slottedLots.length} lô trên kệ.</p>` : ""}
+        ${table(["Sản phẩm", "Lô", "Hạn dùng", "Chất lượng", "Vị trí", "Thực có*", "Đã giữ*", "Khả dụng*", "Thao tác*"], lotsRows)}
+        ${!showAllLots && slottedLots.length > 40 ? `<p class="sub">Đang hiển thị 40 lô gần hạn nhất.</p>` : ""}
       </div>
-      <div class="card"><h2>Lệnh điều chuyển giữa vị trí / khu (Nhóm 2 xác nhận 2 đầu)</h2>${table(["Thời gian", "Lô hàng", "Nguồn → Đích", "Trạng thái", "Quyết định bước 2*"], trRows)}</div>
+      <div class="card"><h2>Lệnh điều chuyển vị trí</h2>${table(["Thời gian", "Lô hàng", "Nguồn → Đích", "Trạng thái", "Xác nhận*"], trRows)}</div>
       <div class="card"><h2>Lịch sử giao dịch kho</h2>${table(["Thời gian", "Loại", "SKU", "Lô", "SL*", "Ghi chú", "Người làm"], hist)}</div>`;
   } else if (tab === "slot") {
     const zCards = intel.capacity.zones.map((z) => `<tr><td><b>${esc(z.name)}</b> (${z.code})<small>${z.temp}°C · ẩm ${z.hum}%</small></td>
       <td>${hbar("Thùng", z.pct, `${num(z.used_qty)}/${num(z.cap_qty)} (${z.pct}%)`, capCls(z.pct))}</td>
-      <td>${z.used_bins}/${z.total_bins} ô (${z.bin_pct}%)<small>Thể tích ~${z.vol_used}/${z.vol_cap} m³</small></td>
+      <td>${z.used_bins}/${z.total_bins} ô (${z.bin_pct}%)<small>~${z.vol_used}/${z.vol_cap} m³</small></td>
       <td>${z.honeycomb ? `<span class="tag warn">${z.honeycomb} ô trống rải rác</span>` : `<span class="tag ok">Gọn</span>`}
-        ${z.overload_warn ? ` <span class="tag bad">Sắp quá tải</span>` : ""}</td></tr>`).join("");
+        ${z.overload_warn ? ` <span class="tag bad">Sắp đầy</span>` : ""}</td></tr>`).join("");
     const resRows = intel.capacity.reslots.map((r) => `<tr><td><b>${esc(r.sku)}</b> · ${esc(r.batch_no)} (${num(r.qty)} thùng)<small>Còn ${r.left_days} ngày · Hạng ${esc(r.abc)}</small></td>
       <td>${loc(r.from_zone, r.from_bin)} → ${loc(r.to_zone, r.to_bin)}<small>${esc(r.from_spot)} → ${esc(r.to_spot)}</small></td>
       <td><span class="tag ok">ROI ${r.roi}×</span><small>Tiết kiệm ${r.saving} / phí ${r.move_cost}</small></td><td>${esc(r.reason)}</td>
-      <td class="r">${can("inv.adjust") ? `<button class="btn sm" onclick="invTransferModal(${r.batch_id}, '${r.to_zone}', ${r.to_bin}, '${esc(r.reason)}')">Xem xét &amp; Quyết định dời</button>` : ""}</td></tr>`).join("");
+      <td class="r">${can("inv.adjust") ? `<button class="btn sm" onclick="invTransferModal(${r.batch_id}, '${r.to_zone}', ${r.to_bin}, '${esc(r.reason)}')">Tạo lệnh dời</button>` : ""}</td></tr>`).join("");
     const sugHtml = slotRes ? (slotRes.ok
-      ? `<div class="callout ok"><b>Kết quả mô phỏng Slotting cho ${esc(slotRes.product.sku)}:</b> Nhóm <b>${slotRes.abc}</b> (${slotRes.freq} lượt xuất) · COI = <b>${slotRes.coi}</b> · Khu <b>${esc(slotRes.zone.name)}</b> (trống ${num(slotRes.free_cap)} thùng)</div>
-         ${table(["Hạng", "Mã vị trí", "Tọa độ kệ", "Điểm*", "Lý do đề xuất"], slotRes.suggestions.map((s, i) =>
+      ? `<div class="callout ok"><b>Kết quả gợi ý cho ${esc(slotRes.product.sku)}:</b> Nhóm <b>${slotRes.abc}</b> (${slotRes.freq} lượt xuất) · COI = <b>${slotRes.coi}</b> · Khu <b>${esc(slotRes.zone.name)}</b> (trống ${num(slotRes.free_cap)} thùng)</div>
+         ${table(["Hạng", "Mã vị trí", "Tọa độ kệ", "Điểm*", "Lý do"], slotRes.suggestions.map((s, i) =>
            `<tr><td><b>#${i + 1}</b></td><td>${loc(s.zone, s.bin)}</td><td>${esc(s.spot)}</td><td class="r"><b>${s.score}</b></td><td>${s.reasons.map(esc).join(" · ")}</td></tr>`).join(""))}`
-      : `<div class="callout bad">${esc(slotRes.error)}</div>`) : `<p class="note">Mô phỏng thử nghiệm bộ trọng số Slotting cho SKU bất kỳ (các lô thật chờ xếp nằm ở bảng trên cùng).</p>`;
+      : `<div class="callout bad">${esc(slotRes.error)}</div>`) : `<p class="note">Chọn sản phẩm và trọng số để tra cứu vị trí xếp kệ tối ưu.</p>`;
 
     bodyHtml = `${pendDiscs.length ? renderDiscrepancyCard() : ""}${renderPendingCard(true)}
       <div class="card">
         <div class="head card-head">
-          <h2>Đề xuất sắp xếp lại kệ (Re-slotting) &amp; Bộ tiêu chí của Nhóm 2</h2>
-          <button type="button" class="btn sm ghost" onclick="resetIntelSection('reslot')">Khôi phục mặc định</button>
+          <h2>Gợi ý dời kệ (Re-slotting)</h2>
+          <button type="button" class="btn sm ghost" onclick="resetIntelSection('reslot')">Mặc định</button>
         </div>
         <form onsubmit="applyIntelForm(event)" class="tune-box" style="margin-top:0">
           <div class="tune-grid">
-            <label>Ngưỡng ROI tối thiểu để đề xuất<input type="number" name="min_roi" step="0.1" min="0.5" max="10" value="${intelCfg.min_roi}"></label>
-            <label>Ngưỡng cận hạn ưu tiên hạ tầng (ngày)<input type="number" name="reslot_fefo_days" min="3" max="180" value="${intelCfg.reslot_fefo_days}"></label>
-            <label>Chi phí 1 lần dời kệ ước tính<input type="number" name="move_cost" step="1" min="5" max="200" value="${intelCfg.move_cost}"></label>
-            <label>Tầng đích tối đa ưu tiên dời về
+            <label>ROI tối thiểu<input type="number" name="min_roi" step="0.1" min="0.5" max="10" value="${intelCfg.min_roi}"></label>
+            <label>Ngưỡng cận hạn hạ tầng (ngày)<input type="number" name="reslot_fefo_days" min="3" max="180" value="${intelCfg.reslot_fefo_days}"></label>
+            <label>Chi phí 1 lần dời kệ<input type="number" name="move_cost" step="1" min="5" max="200" value="${intelCfg.move_cost}"></label>
+            <label>Tầng đích ưu tiên
               <select name="target_max_level">
-                <option value="1" ${Number(intelCfg.target_max_level) === 1 ? "selected" : ""}>Tầng 1 (mặt sàn dễ lấy nhất)</option>
-                <option value="2" ${Number(intelCfg.target_max_level) === 2 ? "selected" : ""}>Tầng 1 – Tầng 2 (Golden Zone)</option>
+                <option value="1" ${Number(intelCfg.target_max_level) === 1 ? "selected" : ""}>Tầng 1 (mặt sàn)</option>
+                <option value="2" ${Number(intelCfg.target_max_level) === 2 ? "selected" : ""}>Tầng 1 – Tầng 2</option>
               </select>
             </label>
           </div>
           <div class="tools" style="margin-top:10px;justify-content:flex-end">
-            <button class="btn sm">Áp dụng tiêu chí &amp; Quét lại ứng viên dời kệ</button>
+            <button class="btn sm">Áp dụng &amp; Quét lại</button>
           </div>
         </form>
-        ${table(["Lô hàng", "Phương án dời gợi ý", "ROI ước tính", "Lý do đề xuất", "Quyết định Nhóm 2*"], resRows)}
+        ${table(["Lô hàng", "Vị trí gợi ý", "ROI ước tính", "Lý do", "Thao tác*"], resRows)}
       </div>
-      <div class="card"><h2>Mô phỏng &amp; Kiểm thử bộ trọng số Slotting (ABC + COI + Golden Zone + FEFO + Tải trọng)</h2>
+      <div class="card"><h2>Tra cứu ô kệ tối ưu (Slotting)</h2>
       <form onsubmit="runSlotSuggest(event)" class="tune-box" style="margin-top:0">
         <div class="tune-grid">
-          <label style="grid-column:span 2">Sản phẩm mô phỏng<select name="product_id">${prods.map((p) => `<option value="${p.id}">${esc(p.sku)} — ${esc(p.name)} (${STORE[p.storage]})</option>`).join("")}</select></label>
+          <label style="grid-column:span 2">Sản phẩm<select name="product_id">${prods.map((p) => `<option value="${p.id}">${esc(p.sku)} — ${esc(p.name)} (${STORE[p.storage]})</option>`).join("")}</select></label>
           <label>Số lượng (thùng)<input name="qty" type="number" value="80" min="1" required></label>
-          <label>Hạn sử dụng giả định<input name="exp" type="date"></label>
-          <label>Trọng số ABC/Golden<input name="w_abc" type="number" step="0.2" min="0" max="3" value="1.0"></label>
+          <label>Hạn sử dụng<input name="exp" type="date"></label>
+          <label>Trọng số ABC<input name="w_abc" type="number" step="0.2" min="0" max="3" value="1.0"></label>
           <label>Trọng số FEFO<input name="w_fefo" type="number" step="0.2" min="0" max="3" value="1.0"></label>
-          <label>Trọng số Tải trọng<input name="w_weight" type="number" step="0.2" min="0" max="3" value="1.0"></label>
-          <label>Giới hạn tầng tối đa
+          <label>Trọng số tải trọng<input name="w_weight" type="number" step="0.2" min="0" max="3" value="1.0"></label>
+          <label>Giới hạn tầng
             <select name="max_level"><option value="0">Mọi tầng</option><option value="1">Chỉ Tầng 1</option><option value="2">Tối đa Tầng 2</option><option value="3">Tối đa Tầng 3</option></select>
           </label>
         </div>
-        <div class="tools" style="margin-top:10px;justify-content:flex-end"><button class="btn sm">Chạy mô phỏng vị trí</button></div>
+        <div class="tools" style="margin-top:10px;justify-content:flex-end"><button class="btn sm">Tính vị trí</button></div>
       </form>${sugHtml}</div>
-      <div class="card"><h2>Phân tích sức chứa &amp; Ô trống rải rác (Honeycombing)</h2>${table(["Khu kho", "Mức lấp đầy", "Ô kệ / Thể tích", "Cảnh báo"], zCards)}</div>`;
+      <div class="card"><h2>Sức chứa các khu kho</h2>${table(["Khu kho", "Mức lấp đầy", "Ô kệ / Thể tích", "Tình trạng"], zCards)}</div>`;
   } else if (tab === "rop") {
     const aCls = { crit: "bad", high: "bad", warn: "warn", ok: "ok" };
     const needList = intel.demand.filter((d) => d.rec_qty > 0);
@@ -1940,17 +1939,17 @@ async function render() {
       const [stLb, stCls] = PR_TAG[r.status] || [r.status, ""];
       const skuTxt = (r.items || []).slice(0, 3).map((it) => `<b>${esc(it.sku)}</b> (${num(it.qty)})`).join(", ")
         + ((r.items || []).length > 3 ? ` +${r.items.length - 3} mã` : "");
-      let acts = `<button class="btn sm ghost" onclick="openPrPreview(${r.id})">Xem mẫu phiếu</button>
-        <button class="btn sm" onclick="printPurchaseRequest(${r.id})">In phiếu chuyển Mua hàng</button>`;
+      let acts = `<button class="btn sm ghost" onclick="openPrPreview(${r.id})">Xem phiếu</button>
+        <button class="btn sm" onclick="printPurchaseRequest(${r.id})">In 05-YCMH</button>`;
       if (r.status === "pending" && can("po.reorder")) {
-        acts = `<button class="btn sm ok" onclick="run(() => api('/storage/purchase-requests/${r.id}/approve', 'POST', {action:'approve'}), 'Đã ký duyệt ${esc(r.req_no)} — sẵn sàng in chuyển Bộ phận Mua hàng')">Duyệt phiếu</button> ` + acts;
+        acts = `<button class="btn sm ok" onclick="run(() => api('/storage/purchase-requests/${r.id}/approve', 'POST', {action:'approve'}), 'Đã duyệt ${esc(r.req_no)}')">Duyệt phiếu</button> ` + acts;
       }
       return `<tr>
         <td><b>${esc(r.req_no)}</b><small>${dmyt(r.created_at)}</small>
-          ${r.priority === "urgent" ? `<span class="tag bad">Khẩn cấp</span>` : `<span class="tag info">Thường</span>`}</td>
-        <td>${skuTxt}<small>Cần hàng về kho: <b>${dmy(r.needed_date)}</b> · Người lập: ${esc(r.created_name)}</small></td>
+          ${r.priority === "urgent" ? `<span class="tag bad">Khẩn</span>` : `<span class="tag info">Thường</span>`}</td>
+        <td>${skuTxt}<small>Cần hàng: <b>${dmy(r.needed_date)}</b> · ${esc(r.created_name)}</small></td>
         <td class="r"><b>${num(r.total_qty)} thùng</b> (${r.item_count} mã)<small>${vnd(r.total_amount)}</small></td>
-        <td><span class="tag ${stCls}">${stLb}</span>${r.approved_name ? `<small>Người duyệt: ${esc(r.approved_name)}</small>` : ""}</td>
+        <td><span class="tag ${stCls}">${stLb}</span>${r.approved_name ? `<small>Duyệt: ${esc(r.approved_name)}</small>` : ""}</td>
         <td class="r"><div class="tools" style="justify-content:flex-end">${acts}</div></td>
       </tr>`;
     }).join("");
@@ -1958,67 +1957,64 @@ async function render() {
     const rowsHtml = intel.demand.map((d) => {
       const exPr = activePrByPid[d.product_id];
       const prHint = exPr ? `<small style="color:var(--primary)">Đã lập <button type="button" class="lnk" onclick="openPrPreview(${exPr.id})">${esc(exPr.req_no)}</button> (+${num(exPr.qty)})</small>` : "";
-      const polBtn = can("inv.adjust") ? `<button class="btn sm ghost" onclick="openSkuPolicyModal(${d.product_id})">Định mức SKU</button>` : "";
+      const polBtn = can("inv.adjust") ? `<button class="btn sm ghost" onclick="openSkuPolicyModal(${d.product_id})">Định mức</button>` : "";
       const buyBtn = d.rec_qty > 0
         ? (can("inv.adjust")
-          ? `<button class="btn sm" onclick="openPurchaseReqModal(${d.product_id}, ${d.rec_qty})">Yêu cầu mua +${num(d.rec_qty)}</button>`
+          ? `<button class="btn sm" onclick="openPurchaseReqModal(${d.product_id}, ${d.rec_qty})">Yêu cầu +${num(d.rec_qty)}</button>`
           : `<b>Đề xuất +${num(d.rec_qty)}</b>`)
         : "";
       return `<tr><td><b>${esc(d.sku)}</b><small>${esc(d.name)}</small><span class="tag">${d.abc} · ${esc(d.sb_class)}</span></td>
         <td><b>${d.forecast_day}/ngày</b><small>7 ngày: ${num(d.forecast_7d)} · ${esc(d.model)}</small><small>MAE ${d.mae_model} vs Naive ${d.mae_naive}</small></td>
         <td class="r"><b>${num(d.av)}</b><small>Đang về +${num(d.incoming)} · IP=${num(d.inv_pos)}</small></td>
-        <td class="r">ROP ${num(d.rop)}<small>SS chốt ${num(d.safety)} · EOQ ${num(d.eoq)}</small></td>
+        <td class="r">ROP ${num(d.rop)}<small>SS ${num(d.safety)} · EOQ ${num(d.eoq)}</small></td>
         <td class="r"><b>${d.doc} ngày</b><small>Lead ${d.lead_days} ngày</small></td>
         <td><span class="tag ${aCls[d.alert]}">${esc(d.alert_lbl)}</span>${d.cap_note ? `<small>${esc(d.cap_note)}</small>` : ""}</td>
         <td class="r"><div class="tools" style="justify-content:flex-end">${polBtn} ${buyBtn}</div>${prHint}</td></tr>`;
     }).join("");
 
-    bodyHtml = `<div class="callout info">
-        <b>Vai trò ra quyết định của Nhóm 2 (CV2):</b> Nhóm 2 thiết lập <b>chính sách dự báo &amp; mức phục vụ (Service Level)</b>, trực tiếp quyết định <b>Định mức Tồn an toàn (SS) / Lead time</b> của từng SKU và chốt danh mục lập <b>Phiếu Yêu cầu Đặt hàng (Mẫu 05 - YCMH)</b> gửi Bộ phận Mua hàng (Kho không tự lên đơn PO).
-      </div>
-      <div class="card">
+    bodyHtml = `<div class="card">
         <div class="head card-head">
-          <h2>Chính sách Dự báo nhu cầu &amp; Định mức Bổ sung của Nhóm 2</h2>
-          <button type="button" class="btn sm ghost" onclick="resetIntelSection('rop')">Khôi phục mặc định</button>
+          <h2>Tham số dự báo nhu cầu &amp; Mức phục vụ</h2>
+          <button type="button" class="btn sm ghost" onclick="resetIntelSection('rop')">Mặc định</button>
         </div>
         <form onsubmit="applyIntelForm(event)" class="tune-box" style="margin-top:0;margin-bottom:0">
           <div class="tune-grid">
-            <label>Khung lịch sử phân tích
+            <label>Khung lịch sử
               <select name="horizon">
                 ${[7, 14, 21, 30].map((h) => `<option value="${h}" ${Number(intelCfg.horizon) === h ? "selected" : ""}>${h} ngày gần nhất</option>`).join("")}
               </select>
             </label>
-            <label>Quyết định chọn mô hình dự báo
+            <label>Mô hình dự báo
               <select name="model_override">
-                <option value="auto" ${intelCfg.model_override === "auto" ? "selected" : ""}>Tự động so khớp Baseline Naive</option>
-                <option value="WMA" ${intelCfg.model_override === "WMA" ? "selected" : ""}>Nhóm 2 chọn WMA (Trung bình trọng số)</option>
-                <option value="Holt-damped" ${intelCfg.model_override === "Holt-damped" ? "selected" : ""}>Nhóm 2 chọn Holt-damped (Xu hướng)</option>
-                <option value="Croston" ${intelCfg.model_override === "Croston" ? "selected" : ""}>Nhóm 2 chọn Croston (Nhu cầu gián đoạn)</option>
-                <option value="Naive" ${intelCfg.model_override === "Naive" ? "selected" : ""}>Nhóm 2 chọn Naive (Thận trọng)</option>
+                <option value="auto" ${intelCfg.model_override === "auto" ? "selected" : ""}>Tự động (so khớp Naive)</option>
+                <option value="WMA" ${intelCfg.model_override === "WMA" ? "selected" : ""}>WMA (Trung bình trọng số)</option>
+                <option value="Holt-damped" ${intelCfg.model_override === "Holt-damped" ? "selected" : ""}>Holt-damped (Xu hướng)</option>
+                <option value="Croston" ${intelCfg.model_override === "Croston" ? "selected" : ""}>Croston (Nhu cầu gián đoạn)</option>
+                <option value="Naive" ${intelCfg.model_override === "Naive" ? "selected" : ""}>Naive (Thận trọng)</option>
               </select>
             </label>
             <label>Mức phục vụ nhóm A (%)<input type="number" name="sl_a" step="0.5" min="80" max="99.5" value="${intelCfg.sl_a}"></label>
             <label>Mức phục vụ nhóm B (%)<input type="number" name="sl_b" step="0.5" min="80" max="99.5" value="${intelCfg.sl_b}"></label>
             <label>Mức phục vụ nhóm C (%)<input type="number" name="sl_c" step="0.5" min="80" max="99.5" value="${intelCfg.sl_c}"></label>
-            <label>Số ngày dự trữ mục tiêu (Cover)<input type="number" name="cover_days" min="1" max="45" value="${intelCfg.cover_days}"></label>
-            <label>Tỷ lệ chi phí lưu kho năm (% EOQ)<input type="number" name="hold_rate" step="1" min="5" max="60" value="${intelCfg.hold_rate}"></label>
-            <div style="display:flex;align-items:flex-end"><button class="btn sm" style="width:100%">Áp dụng chính sách &amp; Tính lại</button></div>
+            <label>Ngày dự trữ mục tiêu<input type="number" name="cover_days" min="1" max="45" value="${intelCfg.cover_days}"></label>
+            <label>Chi phí lưu kho năm (%)<input type="number" name="hold_rate" step="1" min="5" max="60" value="${intelCfg.hold_rate}"></label>
+            <div style="display:flex;align-items:flex-end"><button class="btn sm" style="width:100%">Áp dụng &amp; Tính lại</button></div>
           </div>
         </form>
       </div>
       <div class="card">
         <div class="head card-head">
-          <h2>Phiếu Yêu cầu Đặt hàng chuyển giao Bộ phận Mua hàng (${prs.length})</h2>
+          <h2>Phiếu yêu cầu đặt hàng gửi Bộ phận Mua hàng (${prs.length})</h2>
           ${can("inv.adjust") ? `<div class="tools">
-            <button class="btn" onclick="openPurchaseReqModal()">+ Lập phiếu yêu cầu gộp (${needList.length} mã cần mua)</button>
+            <button class="btn" onclick="openPurchaseReqModal()">+ Lập phiếu yêu cầu (${needList.length} mã cần bổ sung)</button>
           </div>` : ""}
         </div>
         ${prs.length
-          ? table(["Số phiếu / Ưu tiên", "Mặt hàng đề xuất & Ngày cần", "Tổng SL / Kinh phí DK*", "Trạng thái phê duyệt", "Biểu mẫu bàn giao"], prRows)
-          : `<p class="note" style="margin:0">Chưa có Phiếu Yêu cầu Đặt hàng nào. Bấm <b>+ Lập phiếu yêu cầu gộp</b> hoặc nút <b>Yêu cầu mua</b> ở từng dòng SKU để tạo &amp; in mẫu phiếu chuyển cho Bộ phận Mua hàng.</p>`}
+          ? table(["Số phiếu / Ưu tiên", "Mặt hàng & Ngày cần", "Tổng SL / Giá trị*", "Trạng thái", "Biểu mẫu"], prRows)
+          : `<p class="note" style="margin:0">Chưa có phiếu yêu cầu đặt hàng nào. Bấm <b>+ Lập phiếu yêu cầu</b> hoặc chọn từng mã bên dưới để tạo Mẫu 05-YCMH.</p>`}
       </div>
-      <div class="card"><h2>Bảng phân tích Dự báo, ROP/SS &amp; Quyết định của Nhóm 2</h2>
-        ${table(["SKU / Phân loại", "Dự báo & Mô hình", "Tồn / IP*", "ROP / SS*", "DOC*", "Cảnh báo", "Quyết định Nhóm 2*"], rowsHtml)}</div>`;
+      <div class="card"><h2>Dự báo nhu cầu &amp; Điểm đặt hàng lại (ROP / SS)</h2>
+        ${table(["SKU / Phân loại", "Dự báo & Mô hình", "Tồn / IP*", "ROP / SS*", "DOC*", "Cảnh báo", "Thao tác*"], rowsHtml)}</div>`;
   } else if (tab === "cnt") {
     const riskRows = intel.risks.map((r) => `<tr>
       ${can("inv.adjust") ? `<td class="c"><input type="checkbox" ${r.locked ? "disabled" : ""} ${selectedCountBids.has(r.batch_id) ? "checked" : ""} onchange="toggleRiskSelect(${r.batch_id}, this.checked)"></td>` : ""}
@@ -2034,7 +2030,7 @@ async function render() {
       let act = "";
       if (can("inv.adjust")) {
         if (c.status === "open" || c.status === "recount") {
-          act += `<button class="btn sm" onclick="openCountDecisionModal(${c.id})">${c.status === "recount" ? "Đếm lại & Kết luận RCA" : "Nhập đếm & Kết luận RCA"}</button>`;
+          act += `<button class="btn sm" onclick="openCountDecisionModal(${c.id})">${c.status === "recount" ? "Đếm lại & RCA" : "Nhập đếm & RCA"}</button>`;
         }
         if (c.status === "pending_approve" || c.status === "recount") {
           act += ` <button class="btn sm ok" ${can("inv.approve") ? "" : "disabled title='Chỉ Quản lý kho phê duyệt điều chỉnh tồn'"} onclick="run(() => api('/storage/counts/${c.id}/approve', 'POST', {action:'approve'}), 'Đã duyệt điều chỉnh & mở khóa vị trí')">Duyệt điều chỉnh</button>`;
@@ -2047,34 +2043,31 @@ async function render() {
         <td class="r">HT: ${num(c.q_system)}<small>TT: ${c.q_physical ?? "-"}</small></td>
         <td class="r"><b>${c.q_physical == null ? "-" : (c.variance > 0 ? "+" : "") + num(c.variance)}</b><small>${c.val_diff ? vnd(Math.abs(c.val_diff)) : ""}</small></td>
         <td><span class="tag ${cls}">${lb}</span><small>${esc(c.approval_level || "")}</small></td>
-        <td>${esc(c.rca_hint || "Chờ Nhóm 2 nhập số đếm & kết luận RCA")}${c.confirmed_rca ? `<small style="color:var(--ok)">✓ Nhóm 2 xác thực (${esc(c.counted_by || "")})</small>` : ""}</td>
+        <td>${esc(c.rca_hint || "Chờ nhập kết quả đếm")}${c.confirmed_rca ? `<small style="color:var(--ok)">Đã xác nhận (${esc(c.counted_by || "")})</small>` : ""}</td>
         <td class="r"><div class="tools" style="justify-content:flex-end">${act}</div></td></tr>`;
     }).join("");
 
-    const riskHeads = [...(can("inv.adjust") ? ["Chọn"] : []), "SKU / Lô", "Vị trí", "Tồn / Giá trị*", "Điểm rủi ro", "Yếu tố rủi ro", "Quyết định*"];
-    bodyHtml = `<div class="callout info">
-        <b>Vai trò ra quyết định của Nhóm 2 trong Kiểm kê (CV3):</b> Nhóm 2 tự tinh chỉnh <b>trọng số chấm điểm rủi ro</b> để chọn các lô mở kiểm kê; khi phát sinh lệch, hệ thống chỉ gợi ý giả thuyết RCA, còn <b>Nhóm 2 trực tiếp xác minh nguyên nhân gốc rễ tại kệ và quyết định Yêu cầu đếm lại hay Chốt biên bản trình Quản lý kho phê duyệt</b>.
-      </div>
-      <div class="card"><h2>Đợt kiểm kê đang mở / Kết luận nguyên nhân gốc rễ (RCA) của Nhóm 2</h2>
-        ${table(["Đợt / Lô", "HT vs TT*", "Chênh lệch*", "Trạng thái / Cấp duyệt", "Kết luận nguyên nhân (RCA)", "Quyết định*"], cntRows)}</div>
+    const riskHeads = [...(can("inv.adjust") ? ["Chọn"] : []), "SKU / Lô", "Vị trí", "Tồn / Giá trị*", "Điểm rủi ro", "Yếu tố rủi ro", "Thao tác*"];
+    bodyHtml = `<div class="card"><h2>Đợt kiểm kê đang mở &amp; Kết luận nguyên nhân (RCA)</h2>
+        ${table(["Đợt / Lô", "HT vs TT*", "Chênh lệch*", "Trạng thái / Cấp duyệt", "Nguyên nhân (RCA)", "Thao tác*"], cntRows)}</div>
       <div class="card">
         <div class="head card-head">
-          <h2>Chấm điểm ưu tiên kiểm kê theo bộ trọng số của Nhóm 2 (${intel.risks.length} lô)</h2>
+          <h2>Ưu tiên kiểm kê theo điểm rủi ro (${intel.risks.length} lô)</h2>
           <div class="tools">
-            <button type="button" class="btn sm ghost" onclick="resetIntelSection('risk')">Khôi phục trọng số</button>
-            ${can("inv.adjust") ? `<button type="button" class="btn sm ok" id="btnBatchCount" onclick="openSelectedCounts()">Mở kiểm kê các lô đã chọn (${selectedCountBids.size})</button>` : ""}
+            <button type="button" class="btn sm ghost" onclick="resetIntelSection('risk')">Mặc định</button>
+            ${can("inv.adjust") ? `<button type="button" class="btn sm ok" id="btnBatchCount" onclick="openSelectedCounts()">Mở kiểm kê đã chọn (${selectedCountBids.size})</button>` : ""}
           </div>
         </div>
         <form onsubmit="applyIntelForm(event)" class="tune-box" style="margin-top:0">
           <div class="tune-grid">
-            <label>Trọng số Giá trị tồn (%)<input type="number" name="rw_val" min="0" max="100" value="${intelCfg.rw_val}"></label>
-            <label>Trọng số Tần suất lấy (%)<input type="number" name="rw_freq" min="0" max="100" value="${intelCfg.rw_freq}"></label>
-            <label>Trọng số Lịch sử lệch (%)<input type="number" name="rw_err" min="0" max="100" value="${intelCfg.rw_err}"></label>
-            <label>Trọng số Cận hạn (%)<input type="number" name="rw_exp" min="0" max="100" value="${intelCfg.rw_exp}"></label>
-            <label>Trọng số Dễ vỡ (%)<input type="number" name="rw_frag" min="0" max="100" value="${intelCfg.rw_frag}"></label>
-            <label>Trọng số Mật độ giao dịch (%)<input type="number" name="rw_ops" min="0" max="100" value="${intelCfg.rw_ops}"></label>
-            <label>Lọc điểm rủi ro tối thiểu<input type="number" name="min_risk" min="0" max="95" value="${intelCfg.min_risk}"></label>
-            <div style="display:flex;align-items:flex-end"><button class="btn sm" style="width:100%">Chấm lại điểm rủi ro</button></div>
+            <label>Giá trị tồn (%)<input type="number" name="rw_val" min="0" max="100" value="${intelCfg.rw_val}"></label>
+            <label>Tần suất lấy (%)<input type="number" name="rw_freq" min="0" max="100" value="${intelCfg.rw_freq}"></label>
+            <label>Lịch sử lệch (%)<input type="number" name="rw_err" min="0" max="100" value="${intelCfg.rw_err}"></label>
+            <label>Cận hạn (%)<input type="number" name="rw_exp" min="0" max="100" value="${intelCfg.rw_exp}"></label>
+            <label>Dễ vỡ (%)<input type="number" name="rw_frag" min="0" max="100" value="${intelCfg.rw_frag}"></label>
+            <label>Mật độ giao dịch (%)<input type="number" name="rw_ops" min="0" max="100" value="${intelCfg.rw_ops}"></label>
+            <label>Điểm rủi ro tối thiểu<input type="number" name="min_risk" min="0" max="95" value="${intelCfg.min_risk}"></label>
+            <div style="display:flex;align-items:flex-end"><button class="btn sm" style="width:100%">Chấm điểm lại</button></div>
           </div>
         </form>
         ${table(riskHeads, riskRows)}
@@ -2085,13 +2078,13 @@ async function render() {
       const [stLb, stCls] = SLOB_ST_TAG[r.status] || [r.status, ""];
       let acts = "";
       if (r.action_type === "dispose") {
-        acts = `<button class="btn sm ghost" onclick="openDisposalPreview(${r.id})">Xem Mẫu 03-HH</button>
-          <button class="btn sm" onclick="printDisposalSlip(${r.id})">In Phiếu Hủy</button>`;
+        acts = `<button class="btn sm ghost" onclick="openDisposalPreview(${r.id})">Xem 03-HH</button>
+          <button class="btn sm" onclick="printDisposalSlip(${r.id})">In phiếu hủy</button>`;
         if (r.status === "pending" && can("inv.approve")) {
-          acts = `<button class="btn sm red" onclick="run(() => api('/storage/slob-decisions/${r.id}/approve', 'POST', {action:'approve'}), 'Đã duyệt xuất hủy ${esc(r.disp_no)}')">Duyệt xuất hủy</button> ` + acts;
+          acts = `<button class="btn sm red" onclick="run(() => api('/storage/slob-decisions/${r.id}/approve', 'POST', {action:'approve'}), 'Đã duyệt xuất hủy ${esc(r.disp_no)}')">Duyệt hủy</button> ` + acts;
         }
       } else {
-        acts = `<span class="tag ok">Đã gửi thông báo phối hợp</span>`;
+        acts = `<span class="tag ok">Đã thông báo</span>`;
       }
       return `<tr>
         <td><b>${esc(r.disp_no)}</b><small>${dmyt(r.created_at)} · ${esc(r.created_name)}</small></td>
@@ -2107,21 +2100,21 @@ async function render() {
       const [qlb, qcls] = QC_TAG[e.q_status] || [e.q_status, ""];
       const decBtns = can("inv.adjust")
         ? `<div class="tools" style="justify-content:flex-end">
-            <button class="btn sm ${e.left_days < 0 ? "red" : ""}" onclick="openSlobDecisionModal(${e.batch_id}, ${e.product_id}, '${e.left_days < 0 ? "dispose" : "promo_push"}')">${e.left_days < 0 ? "Lập Phiếu Hủy (03-HH)" : "Ra quyết định xử lý"}</button>
+            <button class="btn sm ${e.left_days < 0 ? "red" : ""}" onclick="openSlobDecisionModal(${e.batch_id}, ${e.product_id}, '${e.left_days < 0 ? "dispose" : "promo_push"}')">${e.left_days < 0 ? "Lập phiếu hủy" : "Xử lý lô"}</button>
           </div>`
         : "-";
       return `<tr><td><b>${esc(e.sku)}</b> · ${esc(e.batch_no)} <span class="tag ${qcls}">${qlb}</span><small>${esc(e.name)} · ${esc(e.loc)}</small></td>
         <td class="r">${num(e.qty)}<small>${vnd(e.lot_val)}</small></td>
         <td>${dmy(e.exp)}<small>${e.left_days < 0 ? `<b style="color:var(--bad)">Quá hạn ${-e.left_days} ngày</b>` : `Còn ${e.left_days} ngày (${e.shelf_pct}%)`}</small></td>
         <td class="r"><span class="tag bad">Cần ${e.sellout_days} ngày bán</span></td>
-        <td>${esc(e.action)}<small>Thu hồi ròng ước tính: ${vnd(e.net_promo)}</small></td>
+        <td>${esc(e.action)}<small>Thu hồi dự kiến: ${vnd(e.net_promo)}</small></td>
         <td class="r">${decBtns}</td></tr>`;
     }).join("");
 
     const slobRows = intel.slob.skus.map((s) => {
       const decBtns = can("inv.adjust")
         ? `<div class="tools" style="justify-content:flex-end">
-            ${s.av > 0 && s.is_slob ? `<button class="btn sm" onclick="openSlobDecisionModal(null, ${s.product_id}, 'promo_push')">Quyết định xả tồn</button>` : ""}
+            ${s.av > 0 && s.is_slob ? `<button class="btn sm" onclick="openSlobDecisionModal(null, ${s.product_id}, 'promo_push')">Xả tồn</button>` : ""}
             <button class="btn sm ghost" onclick="openSkuPolicyModal(${s.product_id})">Chỉnh SS (${num(s.base_safety)})</button>
           </div>`
         : "-";
@@ -2135,49 +2128,46 @@ async function render() {
     }).join("");
 
     const totExcess = intel.slob.skus.reduce((s, x) => s + x.excess_val, 0);
-    bodyHtml = `<div class="callout info">
-        <b>Vai trò ra quyết định của Nhóm 2 (CV5):</b> Hệ thống chỉ phân tích cảnh báo SLOB/FEFO theo ngưỡng do Nhóm 2 cấu hình, <b>không tự động hủy lô hay ép khuyến mãi</b>. Nhóm 2 trực tiếp chọn phương án cho từng lô/SKU: <b>Đẩy xả FEFO kênh phù hợp</b>, <b>Dời ra kệ mặt trước</b>, <b>Hạ định mức tồn an toàn (SS)</b> hoặc <b>Lập Phiếu Hủy Hàng (Mẫu số 03 - HH)</b> trình Quản lý kho phê duyệt.
-      </div>
-      <div class="kpis">
-        ${kpi("Lô nguy cơ không bán kịp", intel.slob.expiry_risks.length, "Ngày bán hết FEFO > Hạn còn lại")}
-        ${kpi("Giá trị tồn dư thừa", vnd(totExcess), "Available − Target (SS + cover)")}
-        ${kpi("SKU chậm / đứng (S/N)", intel.slob.skus.filter((x) => !x.fsn.startsWith("Fast")).length, `Ngưỡng DIO > ${intelCfg.fast_dio} ngày`)}
-        ${kpi("Quyết định / Phiếu hủy đã lập", slobDecs.length, `${pendDispCount} phiếu chờ Quản lý duyệt`)}
+    bodyHtml = `<div class="kpis">
+        ${kpi("Lô nguy cơ hết hạn", intel.slob.expiry_risks.length, "Ngày bán hết > Hạn còn lại")}
+        ${kpi("Giá trị tồn dư thừa", vnd(totExcess), "Vượt mức tồn mục tiêu")}
+        ${kpi("SKU chậm / đứng (S/N)", intel.slob.skus.filter((x) => !x.fsn.startsWith("Fast")).length, `DIO > ${intelCfg.fast_dio} ngày`)}
+        ${kpi("Phiếu xử lý / hủy hàng", slobDecs.length, `${pendDispCount} phiếu chờ duyệt`)}
       </div>
       <div class="card">
         <div class="head card-head">
-          <h2>Bộ ngưỡng phân tích SLOB, Vòng quay &amp; Giá trị thu hồi của Nhóm 2</h2>
-          <button type="button" class="btn sm ghost" onclick="resetIntelSection('slob')">Khôi phục mặc định</button>
+          <h2>Ngưỡng phân tích SLOB &amp; Vòng quay</h2>
+          <button type="button" class="btn sm ghost" onclick="resetIntelSection('slob')">Mặc định</button>
         </div>
         <form onsubmit="applyIntelForm(event)" class="tune-box" style="margin-top:0;margin-bottom:0">
           <div class="tune-grid">
-            <label>Ngưỡng Fast-moving DIO ≤ (ngày)<input type="number" name="fast_dio" min="3" max="60" value="${intelCfg.fast_dio}"></label>
-            <label>Ngưỡng Slow-moving DIO ≤ (ngày)<input type="number" name="slow_dio" min="10" max="180" value="${intelCfg.slow_dio}"></label>
-            <label>Dự trữ mục tiêu Kho khô (ngày)<input type="number" name="cov_dry" min="5" max="90" value="${intelCfg.cov_dry}"></label>
-            <label>Dự trữ mục tiêu Kho lạnh (ngày)<input type="number" name="cov_cold" min="2" max="45" value="${intelCfg.cov_cold}"></label>
-            <label>Tỷ lệ thu hồi ròng khuyến mãi (%)<input type="number" name="promo_rec_pct" min="10" max="98" value="${intelCfg.promo_rec_pct}"></label>
-            <label>Đệm an toàn trước hết hạn (ngày)<input type="number" name="exp_buf_days" min="0" max="30" value="${intelCfg.exp_buf_days}"></label>
-            <div style="grid-column:span 2;display:flex;align-items:flex-end"><button class="btn sm" style="width:100%">Áp dụng ngưỡng Nhóm 2 &amp; Phân tích lại</button></div>
+            <label>Fast-moving DIO ≤ (ngày)<input type="number" name="fast_dio" min="3" max="60" value="${intelCfg.fast_dio}"></label>
+            <label>Slow-moving DIO ≤ (ngày)<input type="number" name="slow_dio" min="10" max="180" value="${intelCfg.slow_dio}"></label>
+            <label>Dự trữ kho khô (ngày)<input type="number" name="cov_dry" min="5" max="90" value="${intelCfg.cov_dry}"></label>
+            <label>Dự trữ kho lạnh (ngày)<input type="number" name="cov_cold" min="2" max="45" value="${intelCfg.cov_cold}"></label>
+            <label>Thu hồi khuyến mãi (%)<input type="number" name="promo_rec_pct" min="10" max="98" value="${intelCfg.promo_rec_pct}"></label>
+            <label>Đệm trước hết hạn (ngày)<input type="number" name="exp_buf_days" min="0" max="30" value="${intelCfg.exp_buf_days}"></label>
+            <div style="grid-column:span 2;display:flex;align-items:flex-end"><button class="btn sm" style="width:100%">Áp dụng &amp; Tính lại</button></div>
           </div>
         </form>
       </div>
       <div class="card">
         <div class="head card-head">
-          <h2>Danh sách Quyết định xử lý SLOB &amp; Phiếu Hủy Hàng (Mẫu số 03 - HH) (${slobDecs.length})</h2>
-          ${can("inv.adjust") ? `<button type="button" class="btn sm red" onclick="openBatchDisposalModal()">+ Lập Phiếu Hủy Hàng gộp (Mẫu 03 - HH)</button>` : ""}
+          <h2>Phiếu xử lý SLOB &amp; Phiếu hủy hàng 03-HH (${slobDecs.length})</h2>
+          ${can("inv.adjust") ? `<button type="button" class="btn sm red" onclick="openBatchDisposalModal()">+ Lập Phiếu hủy gộp (03-HH)</button>` : ""}
         </div>
         ${slobDecs.length
-          ? table(["Mã phiếu / Người lập", "Phương án Nhóm 2 chốt", "Lô / Mặt hàng & Lý do", "Số lượng / Giá trị*", "Trạng thái", "Biểu mẫu / Duyệt*"], decRows)
-          : `<p class="note" style="margin:0">Chưa có quyết định xử lý SLOB hay Phiếu Hủy Hàng nào. Bấm nút <b>Ra quyết định xử lý</b> hoặc <b>Lập Phiếu Hủy (03-HH)</b> ở bảng dưới để thực hiện.</p>`}
+          ? table(["Mã phiếu / Người lập", "Phương án", "Lô / Mặt hàng & Lý do", "SL / Giá trị*", "Trạng thái", "Biểu mẫu / Duyệt*"], decRows)
+          : `<p class="note" style="margin:0">Chưa có phiếu xử lý hoặc phiếu hủy hàng nào.</p>`}
       </div>
-      <div class="card"><h2>Phân tích nguy cơ hết hạn theo chuỗi FEFO &amp; Quyết định xử lý lô</h2>
-        ${table(["Lô hàng & QC", "SL / Giá trị*", "Hạn dùng", "Dự báo bán hết*", "Gợi ý tham khảo", "Quyết định Nhóm 2*"], expRows)}</div>
-      <div class="card"><h2>Phân loại luân chuyển FSN, ABC-XYZ, Tồn dư thừa &amp; Điều chỉnh định mức</h2>
-        ${table(["SKU", "FSN / ABC-XYZ", "DIO / Vòng quay*", "Tồn vs Mục tiêu*", "Tồn dư thừa*", "Gợi ý tham khảo", "Quyết định Nhóm 2*"], slobRows)}</div>`;
+      <div class="card"><h2>Lô hàng có nguy cơ hết hạn (FEFO)</h2>
+        ${table(["Lô hàng & QC", "SL / Giá trị*", "Hạn dùng", "Dự báo bán hết*", "Gợi ý", "Thao tác*"], expRows)}</div>
+      <div class="card"><h2>Phân loại luân chuyển FSN &amp; Tồn dư thừa</h2>
+        ${table(["SKU", "FSN / ABC-XYZ", "DIO / Vòng quay*", "Tồn vs Mục tiêu*", "Tồn dư thừa*", "Gợi ý", "Thao tác*"], slobRows)}</div>`;
   }
 
-  return `<div class="head"><div><h1>Tồn kho &amp; Điều phối Lưu trữ (Nhóm 2)</h1>
-    <p class="sub">Hệ thống tính toán &amp; gợi ý phương án — Nhân sự Nhóm 2 tinh chỉnh công thức và ra quyết định cuối cùng trên cả 5 nghiệp vụ</p></div>
+  return `<div class="head"><div><h1>Tồn kho &amp; Lưu trữ</h1>
+    <p class="sub">Quản lý lô hàng, xếp kệ, dự báo nhu cầu, kiểm kê và xử lý hàng chậm bán</p></div>
     ${can("inv.export") ? `<a class="btn ghost" href="/api/export/inventory.csv">${icon("download")} Xuất CSV</a>` : ""}</div>
     ${tabs}${bodyHtml}`;
 }

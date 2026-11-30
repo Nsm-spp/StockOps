@@ -21,7 +21,7 @@ let workstationQueue = [];
 let workstation = null;
 let workstationSaveTimer = null;
 let workstationDraftSave = Promise.resolve();
-let workstationSaveState = "Saved";
+let workstationSaveState = "Đã lưu";
 let kvisMode = localStorage.getItem("stockops.inbound.kvisMode") || "compact";
 
 function ensureInboundMarkdownLibraries() {
@@ -698,103 +698,106 @@ export function openRecvModal(o, pre = {}, initMode = "accept") {
     setTxt("pnkTot1", num(tot)); setTxt("pnkTot2", num(tot));
     setTxt("pnkWords", tienBangChu(tot));
 
-    // Cập nhật từng dòng Excel 1..7 (tự động tô đỏ khi không khớp)
+    // Cập nhật từng dòng đối chiếu 1..7 (tự động tô đỏ ô không khớp)
     setRowCls("xlR1", st.skuOk);
-    setTxt("xlD1", st.skuOk ? "0 — Đúng mã & quy cách" : "Lệch mã / quy cách");
-    setTxt("xlE1", st.skuOk ? "✓ Hợp lệ" : "✕ BÁO ĐỎ");
+    setTxt("xlD1", st.skuOk ? "Khớp mã & quy cách" : "Lệch mã / quy cách");
+    setTxt("xlE1", st.skuOk ? "Hợp lệ" : "Sai mã");
 
     setRowCls("xlR2", st.uomOk);
-    setTxt("xlD2", st.uomOk ? "0 — Đồng nhất ĐVT" : `${st.actUom} ≠ ${poUom}`);
-    setTxt("xlE2", st.uomOk ? "✓ Hợp lệ" : "✕ LỆCH ĐVT");
+    setTxt("xlD2", st.uomOk ? "Khớp ĐVT" : `${st.actUom} ≠ ${poUom}`);
+    setTxt("xlE2", st.uomOk ? "Hợp lệ" : "Lệch ĐVT");
 
     setRowCls("xlR3", st.qtyOk);
-    setTxt("xlD3", st.qtyOk ? `0 ${poUom} (Đủ 100%)` : `${st.diffQty > 0 ? "+" : ""}${num(st.diffQty)} ${poUom}`);
-    setTxt("xlE3", st.qtyOk ? "✓ Giao đủ" : (st.diffQty < 0 ? "✕ THIẾU HÀNG" : "✕ GIAO DƯ"));
+    setTxt("xlD3", st.qtyOk ? `0 ${poUom}` : `${st.diffQty > 0 ? "+" : ""}${num(st.diffQty)} ${poUom}`);
+    setTxt("xlE3", st.qtyOk ? "Đủ SL" : (st.diffQty < 0 ? "Thiếu hàng" : "Giao dư"));
 
     setRowCls("xlR4", st.dmgOk);
-    setTxt("xlD4", st.dmgOk ? "0 lỗi" : `+${num(st.dmgQty)} ${poUom} lỗi`);
-    setTxt("xlE4", st.dmgOk ? "✓ Nguyên kiện" : "✕ CÓ HÀNG LỖI");
+    setTxt("xlD4", st.dmgOk ? "0 lỗi" : `+${num(st.dmgQty)} ${poUom}`);
+    setTxt("xlE4", st.dmgOk ? "Đạt" : "Có lỗi");
 
     setRowCls("xlR5", st.expOk);
-    setTxt("xlD5", st.expOk ? "Đạt cam kết HSD" : (st.expExpired ? "Quá hạn!" : "Ngắn hơn PO/ASN"));
-    setTxt("xlE5", st.expOk ? "✓ Hợp lệ" : "✕ LỆCH HSD");
+    setTxt("xlD5", st.expOk ? "Đạt cam kết" : (st.expExpired ? "Quá hạn" : "Ngắn hơn ASN"));
+    setTxt("xlE5", st.expOk ? "Hợp lệ" : "Lệch HSD");
 
     setRowCls("xlR6", st.tempOk);
-    setTxt("xlD6", st.tVal === null || Number.isNaN(st.tVal) ? "Không đo / Đạt" : (st.tempOk ? `${st.tVal}°C (Trong ngưỡng)` : `${st.tVal}°C (Vượt ngưỡng)`));
-    setTxt("xlE6", st.tempOk ? "✓ Hợp lệ" : "✕ VƯỢT NHIỆT");
+    setTxt("xlD6", st.tVal === null || Number.isNaN(st.tVal) ? "Đạt" : (st.tempOk ? `${st.tVal}°C (Đạt)` : `${st.tVal}°C (Vượt)`));
+    setTxt("xlE6", st.tempOk ? "Hợp lệ" : "Vượt ngưỡng");
 
     setRowCls("xlR7", st.amtOk);
     setTxt("xlActAmt", `${num(tot)} đ`);
     setTxt("xlD7", st.amtOk ? "0 đ" : `${st.amtDiff > 0 ? "+" : ""}${num(st.amtDiff)} đ`);
-    setTxt("xlE7", st.amtOk ? "✓ Khớp giá trị" : "✕ LỆCH TIỀN");
+    setTxt("xlE7", st.amtOk ? "Khớp" : "Lệch tiền");
 
     const vBox = document.getElementById("xlVerdict");
     const sBtn = document.getElementById("btnReconcileSubmit");
     if (vBox && sBtn) {
       if (st.errs.length === 0) {
         vBox.className = "xl-verdict ok";
-        vBox.innerHTML = `<b>✓ ĐỐI CHIẾU HỢP LỆ 100% VỚI PHIẾU MUA HÀNG (${esc(o.po_no)}):</b> Tất cả 7 cột chỉ tiêu thực tế trùng khớp chuẩn PO của Bộ phận Mua hàng (${num(st.actQty)}/${num(o.qty)} ${esc(poUom)}). Nhóm 1 được phép xác nhận tiếp nhận ngay.`;
+        vBox.innerHTML = `<b>Đối chiếu khớp với ${esc(o.po_no)}:</b> Đủ ${num(st.actQty)}/${num(o.qty)} ${esc(poUom)}, hợp lệ toàn bộ 7 chỉ tiêu. Có thể xác nhận tiếp nhận tại Dock.`;
         sBtn.className = "btn ok";
-        sBtn.textContent = "✓ Đối chiếu Hợp lệ — Tiếp nhận hàng (Chuyển Nhóm 2 xếp kệ)";
+        sBtn.textContent = "Xác nhận tiếp nhận hàng";
       } else {
         vBox.className = "xl-verdict bad";
-        vBox.innerHTML = `<b>⚠ CẢNH BÁO KHÔNG TRÙNG KHỚP PHIẾU MUA HÀNG (${st.errs.length} chỉ tiêu báo đỏ):</b>
+        vBox.innerHTML = `<b>Phát hiện ${st.errs.length} chỉ tiêu không khớp với ${esc(o.po_no)}:</b>
           <ul style="margin:6px 0 6px 18px;padding:0">${st.errs.map((e) => `<li><b>${esc(e)}</b></li>`).join("")}</ul>
-          <div>Theo quy định phân quyền: Kho <b>tạm dừng tự nhập</b> khi lệch PO. Bấm nút bên dưới để lập <b>Hồ sơ Đối chiếu Lệch</b> chuyển sang <b>Nhóm 2 (Lưu kho &amp; Kiểm soát tồn kho)</b> thẩm định và ra quyết định cuối cùng!</div>`;
+          <div>Đơn lệch tạm dừng tự nhập kho và sẽ chuyển sang bộ phận <b>Lưu kho</b> xem xét, quyết định hướng xử lý.</div>`;
         sBtn.className = "btn red";
-        sBtn.textContent = `⚠ Ghi nhận ${st.errs.length} điểm lệch PO & Chuyển Nhóm 2 ra quyết định`;
+        sBtn.textContent = `Chuyển Lưu kho xử lý (${st.errs.length} điểm lệch)`;
       }
     }
     setHtml("pnkMatchTag", st.errs.length === 0
-      ? `<span class="tag ok">✓ Khớp 100% chuẩn Phiếu Mua Hàng (${num(st.actQty)}/${num(o.qty)} ${esc(poUom)})</span>`
-      : `<span class="tag bad">⚠ Phát hiện ${st.errs.length} chỉ tiêu lệch PO — Yêu cầu chuyển Nhóm 2 quyết định</span>`);
+      ? `<span class="tag ok">Khớp PO (${num(st.actQty)}/${num(o.qty)} ${esc(poUom)})</span>`
+      : `<span class="tag bad">Lệch ${st.errs.length} chỉ tiêu — Chuyển Lưu kho duyệt</span>`);
   };
 
   const drawModal = () => {
     const deliverer = (state.driver || o.driver || "Đại diện NCC") + ` (${o.supplier || "Nhà cung cấp"})`;
     openModal(`<div class="head card-head" style="margin-bottom:8px">
-        <h2>Đối chiếu Phiếu Mua Hàng (PO) &amp; Kiểm nhận tại Dock — ${esc(o.po_no)} ${prioTag(o)}</h2>
+        <h2>Đối chiếu PO &amp; Kiểm nhận tại Dock — ${esc(o.po_no)} ${prioTag(o)}</h2>
         <button type="button" class="btn sm ghost" id="btnPrintSlip">In Phiếu nhập 01-VT</button>
       </div>
 
       <div class="dec-switch" role="tablist" aria-label="Chế độ xử lý tại Dock" style="margin:6px 0 10px">
         <button type="button" class="dec-btn accept ${curMode === "accept" ? "on" : ""}" id="tabAccept">
-          <b>📊 Đối chiếu 2 bên với Phiếu Mua Hàng (PO ↔ Thực giao)</b>
-          <small>Khớp 100% → Tiếp nhận hợp lệ ngay · Có mục báo đỏ → Chuyển Nhóm 2 (Lưu kho) ra quyết định</small>
+          <b>Đối chiếu PO và thực giao</b>
+          <small>Khớp toàn bộ thì tiếp nhận ngay · Lệch chỉ tiêu sẽ chuyển bộ phận Lưu kho quyết định</small>
         </button>
         <button type="button" class="dec-btn reject ${curMode === "reject" ? "on" : ""}" id="tabReject">
-          <b>✕ Từ chối khẩn cấp cả xe ngay tại cổng Dock</b>
-          <small>Xe vi phạm nghiêm trọng an toàn cổng / niêm phong — lập biên bản RTV trả xe ngay</small>
+          <b>Từ chối cả chuyến tại cổng Dock</b>
+          <small>Lập biên bản từ chối RTV và bàn giao tài xế chở về</small>
         </button>
       </div>
 
       ${curMode === "accept" ? `<form id="poDecForm">
         <div class="xl-sheet">
           <div class="xl-bar">
-            <div><b>BẢNG ĐỐI CHIẾU CHUẨN EXCEL:</b> Cột B (Phiếu Mua Hàng Bộ phận Mua hàng) ↔ Cột C (Kiểm đếm thực tế tại Dock)</div>
-            <div class="tools">
-              <button type="button" class="btn sm ghost" id="btnPresetMatch">Điền khớp đủ PO</button>
-              <button type="button" class="btn sm ghost" id="btnPresetShort">Thử: NCC giao thiếu</button>
-              <button type="button" class="btn sm ghost" id="btnPresetDmg">Thử: Hàng lỗi / lệch ĐVT</button>
-            </div>
+            <div><b>Bảng đối chiếu 2 bên:</b> Chuẩn phiếu mua hàng (${esc(o.po_no)}) ↔ Kiểm đếm thực tế tại Dock</div>
+            <details style="font-size:.78rem">
+              <summary style="cursor:pointer;color:var(--muted)">Điền nhanh mẫu kiểm tra</summary>
+              <div class="tools" style="margin-top:6px">
+                <button type="button" class="btn sm ghost" id="btnPresetMatch">Khớp đủ PO</button>
+                <button type="button" class="btn sm ghost" id="btnPresetShort">Giao thiếu</button>
+                <button type="button" class="btn sm ghost" id="btnPresetDmg">Hàng lỗi / lệch ĐVT</button>
+              </div>
+            </details>
           </div>
           <div class="scroll">
             <table class="xl-tbl">
               <thead>
                 <tr class="xl-cols">
                   <th style="width:34px">#</th>
-                  <th style="width:19%">A — CHỈ TIÊU ĐỐI CHIẾU</th>
-                  <th style="width:27%">B — CHUẨN PHIẾU MUA HÀNG (PO)</th>
-                  <th style="width:28%">C — THỰC TẾ NCC GIAO TẠI DOCK</th>
-                  <th style="width:14%">D — ĐỘ LỆCH (C − B)</th>
-                  <th style="width:12%">E — KẾT QUẢ</th>
+                  <th style="width:19%">CHỈ TIÊU</th>
+                  <th style="width:27%">THEO PHIẾU MUA HÀNG (PO)</th>
+                  <th style="width:28%">THỰC TẾ GIAO TẠI DOCK</th>
+                  <th style="width:14%">CHÊNH LỆCH</th>
+                  <th style="width:12%">KẾT QUẢ</th>
                 </tr>
                 <tr class="xl-heads">
                   <th></th>
-                  <th>Hạng mục kiểm tra</th>
-                  <th class="col-po">Theo đơn ${esc(o.po_no)} (${esc(o.supplier || "NCC")})</th>
-                  <th class="col-act">Số liệu kiểm đếm thực tế (Nhập tại đây)</th>
-                  <th>Chênh lệch</th>
+                  <th>Hạng mục</th>
+                  <th class="col-po">${esc(o.po_no)} · ${esc(o.supplier || "NCC")}</th>
+                  <th class="col-act">Số liệu kiểm đếm thực tế</th>
+                  <th>Độ lệch</th>
                   <th style="text-align:center">Trạng thái</th>
                 </tr>
               </thead>
@@ -805,8 +808,8 @@ export function openRecvModal(o, pre = {}, initMode = "accept") {
                   <td class="xl-po"><b>${esc(o.sku)}</b> — ${esc(o.name)}${o.pack ? `<small>Quy cách: ${o.pack} đv/${esc(poUom)}</small>` : ""}</td>
                   <td class="xl-act">
                     <select id="rvSkuOk" name="sku_ok">
-                      <option value="1" ${state.sku_ok === "1" ? "selected" : ""}>✓ Đúng mã ${esc(o.sku)} &amp; đúng quy cách</option>
-                      <option value="0" ${state.sku_ok === "0" ? "selected" : ""}>✕ Sai mã SKU / Sai quy cách đóng gói</option>
+                      <option value="1" ${state.sku_ok === "1" ? "selected" : ""}>Đúng mã ${esc(o.sku)} &amp; quy cách</option>
+                      <option value="0" ${state.sku_ok === "0" ? "selected" : ""}>Sai mã SKU / sai quy cách</option>
                     </select>
                   </td>
                   <td class="xl-diff" id="xlD1"></td>
@@ -879,7 +882,7 @@ export function openRecvModal(o, pre = {}, initMode = "accept") {
         </div>
 
         <details style="margin:6px 0 10px">
-          <summary style="cursor:pointer;font-weight:600;font-size:.85rem;color:var(--primary)">📄 Xem chi tiết Phiếu Nhập Kho (Mẫu số 01 - VT) đồng bộ theo số thực đếm</summary>
+          <summary style="cursor:pointer;font-weight:600;font-size:.85rem;color:var(--primary)">Xem trước Phiếu nhập kho (Mẫu 01-VT)</summary>
           <section class="pnk" aria-label="Chi tiết phiếu nhận hàng">
             <div class="pnk-top">
               <div><b>Đơn vị:</b> Hệ thống Kho Thông Minh StockOps<br><b>Bộ phận:</b> Kho vận &amp; Tiếp nhận</div>
@@ -1379,11 +1382,13 @@ async function legacyRender() {
 }
 
 const WS_TASKS = [
-  ["cv1", "PO / ASN Validation", "Đối chiếu ASN, HSD và đơn vị tính trước khi khóa chứng từ."],
-  ["cv2", "Dock & Time-slot Allocation", "Chốt cửa nhập, khung giờ và nguồn lực dỡ hàng."],
-  ["cv3", "Receiving Preparation & QC", "Xác nhận staging, khu QC và vị trí lưu trữ đã sẵn sàng."],
-  ["cv4", "Receiving & FEFO", "Cấp thẻ cổng, kiểm đếm, QC và nhập lô theo FEFO."],
+  ["cv1", "1. Kiểm tra PO / ASN", "Đối chiếu mã ASN, hạn dùng dự kiến và đơn vị tính trước khi khóa chứng từ."],
+  ["cv2", "2. Xếp lịch Dock", "Chốt cửa nhập, khung giờ tiếp nhận và nhân lực bốc xếp."],
+  ["cv3", "3. Mặt bằng & QC", "Xác nhận khu hạ hàng, khu kiểm định QC và sức chứa lưu trữ."],
+  ["cv4", "4. Tiếp nhận & Đối chiếu", "Cấp thẻ cổng, đối chiếu chuẩn PO và tiếp nhận hàng tại Dock."],
 ];
+const WS_ST_VI = { PENDING: "Chưa làm", IN_PROGRESS: "Đang xử lý", COMPLETED: "Hoàn tất", BLOCKED: "Từ chối" };
+const WS_PO_VI = { pending: "Chờ nhận", received: "Đã nhận", rejected: "Từ chối" };
 
 function wsSelectedId() {
   const saved = Number(localStorage.getItem("stockops.inbound.selectedPo") || 0);
@@ -1400,7 +1405,7 @@ async function wsLoad(poId) {
 
 async function wsSwitch(poId) {
   if (!poId || workstation?.order?.id === poId) return;
-  workstationSaveState = "Saving…";
+  workstationSaveState = "Đang lưu…";
   try {
     const current = workstation;
     workstation = await api("/inbound/workstation/sessions/switch", "POST", {
@@ -1411,10 +1416,10 @@ async function wsSwitch(poId) {
       expected_version: current?.version,
     });
     localStorage.setItem("stockops.inbound.selectedPo", String(poId));
-    workstationSaveState = "Saved";
+    workstationSaveState = "Đã lưu";
     window.route();
   } catch (e) {
-    workstationSaveState = "Error";
+    workstationSaveState = "Lỗi lưu";
     toast(`Không thể chuyển PO: ${e.message}`, false);
   }
 }
@@ -1422,7 +1427,7 @@ async function wsSwitch(poId) {
 function wsDraftInput(el) {
   if (!workstation) return;
   workstation.draft = { ...(workstation.draft || {}), notes: el.value };
-  workstationSaveState = "Saving…";
+  workstationSaveState = "Đang lưu…";
   clearTimeout(workstationSaveTimer);
   workstationSaveTimer = setTimeout(() => {
     workstationDraftSave = (async () => {
@@ -1431,12 +1436,12 @@ function wsDraftInput(el) {
         draft: workstation.draft, current_task_id: workstation.current_task_id, expected_version: workstation.version,
       });
       workstation.version = out.version;
-      workstationSaveState = "Saved";
+      workstationSaveState = "Đã lưu";
       const state = document.getElementById("wsSaveState");
       if (state) state.textContent = workstationSaveState;
     } catch (e) {
-      workstationSaveState = "Error";
-      toast(`Không lưu được draft: ${e.message}`, false);
+      workstationSaveState = "Lỗi lưu";
+      toast(`Không lưu được ghi chú: ${e.message}`, false);
     }
     })();
   }, 600);
@@ -1510,23 +1515,24 @@ async function wsAskKvis() {
 }
 
 function wsKvisMessagesHtml(history) {
-  if (!history.length) return `<div class="ws-kvis-empty">Đặt câu hỏi về PO hoặc Active Task này.</div>`;
-  return history.map((m, i) => `<div class="ws-kvis-message ${m.role === "user" ? "user" : "assistant"}" data-kvis-message data-kvis-role="${m.role}" data-kvis-content="${esc(m.content)}"><div class="ws-kvis-message-label">${m.role === "user" ? "Bạn" : "Kvis"}</div>${m.role === "user" ? esc(m.content) : ""}</div>`).join("");
+  if (!history.length) return `<div class="ws-kvis-empty">Đặt câu hỏi về đơn ${esc(workstation?.order?.po_no || "PO")} hoặc bước hiện tại.</div>`;
+  return history.map((m) => `<div class="ws-kvis-message ${m.role === "user" ? "user" : "assistant"}" data-kvis-message data-kvis-role="${m.role}" data-kvis-content="${esc(m.content)}"><div class="ws-kvis-message-label">${m.role === "user" ? "Bạn" : "Kvis"}</div>${m.role === "user" ? esc(m.content) : ""}</div>`).join("");
 }
 
 function wsAiPanel(analysis, recommendations, aiError, visiblePos) {
-  if (!analysis) return `<section class="ws-ai-strip"><div class="ws-ai-head"><div><span class="eyebrow">KVIS INTELLIGENCE</span><h2>Cảnh báo & dự báo Inbound</h2><p>Không tải được dữ liệu AI: ${esc(aiError || "lỗi API")}</p></div><button class="btn sm ghost" onclick="inbRefreshKvis()">Analyze Again</button></div></section>`;
+  if (!analysis) return `<section class="ws-ai-strip"><div class="ws-ai-head"><div><span class="eyebrow">Phân tích nhập kho</span><h2>Cảnh báo & dự báo Inbound</h2><p>Không tải được dữ liệu: ${esc(aiError || "lỗi API")}</p></div><button class="btn sm ghost" onclick="inbRefreshKvis()">Kiểm tra lại</button></div></section>`;
   const findings = analysis.findings || [];
   const findingRows = findings.slice(0, 6).map((f) => {
     const po = visiblePos.find((x) => x.po_no === f.entity_id);
     const tone = f.severity === "critical" || f.severity === "high" ? "bad" : "warn";
-    return `<div class="ws-ai-item"><span class="tag ${tone}">${esc(f.severity)}</span><div><b>${esc(f.entity_id)}</b><p>${esc(f.message)}</p><small>${esc(f.condition)}</small></div>${po ? `<button class="btn sm ghost" onclick="wsChoose(${po.id})">Mở PO</button>` : ""}</div>`;
+    const sevLb = f.severity === "critical" ? "Nghiêm trọng" : (f.severity === "high" ? "Cao" : "Lưu ý");
+    return `<div class="ws-ai-item"><span class="tag ${tone}">${sevLb}</span><div><b>${esc(f.entity_id)}</b><p>${esc(f.message)}</p><small>${esc(f.condition)}</small></div>${po ? `<button class="btn sm ghost" onclick="wsChoose(${po.id})">Mở PO</button>` : ""}</div>`;
   }).join("");
   const recRows = recommendations.slice(0, 6).map((r) => {
     const po = visiblePos.find((x) => x.id === r.po_id);
     return `<div class="ws-ai-item"><span class="tag info">${esc(r.priority)}</span><div><b>${esc(r.po_no)}</b><p>${esc(r.title)}</p><small>${esc(r.reason)}</small></div>${po ? `<button class="btn sm ghost" onclick="wsChoose(${po.id})">Mở PO</button>` : ""}</div>`;
   }).join("");
-  return `<section class="ws-ai-strip"><div class="ws-ai-head"><div><span class="eyebrow">KVIS INTELLIGENCE</span><h2>Cảnh báo & dự báo Inbound</h2><p>${analysis.stats.total} PO · ${findings.length} cảnh báo · cập nhật ${esc(analysis.generated_at)}</p></div><button class="btn sm ghost" onclick="inbRefreshKvis()">Analyze Again</button></div><div class="ws-ai-kpis"><span>Thiếu ASN <b>${analysis.stats.missing_asn}</b></span><span>Thiếu HSD <b>${analysis.stats.missing_expiry}</b></span><span>Chưa xếp Dock <b>${analysis.stats.unscheduled_dock}</b></span><span>Đề xuất đang theo dõi <b>${recommendations.length}</b></span></div><div class="ws-ai-grid"><div><h3>Cảnh báo cần xử lý</h3>${findingRows || `<p class="sub">Không có cảnh báo theo các luật hiện có.</p>`}</div><div><h3>Dự báo / đề xuất Kvis</h3>${recRows || `<p class="sub">Chưa có đề xuất cần xử lý.</p>`}</div></div></section>`;
+  return `<section class="ws-ai-strip"><div class="ws-ai-head"><div><span class="eyebrow">Phân tích nhập kho</span><h2>Cảnh báo & dự báo Inbound</h2><p>${analysis.stats.total} PO · ${findings.length} cảnh báo · cập nhật ${esc(analysis.generated_at)}</p></div><button class="btn sm ghost" onclick="inbRefreshKvis()">Kiểm tra lại</button></div><div class="ws-ai-kpis"><span>Thiếu ASN <b>${analysis.stats.missing_asn}</b></span><span>Thiếu HSD <b>${analysis.stats.missing_expiry}</b></span><span>Chưa xếp Dock <b>${analysis.stats.unscheduled_dock}</b></span><span>Đề xuất mở <b>${recommendations.length}</b></span></div><div class="ws-ai-grid"><div><h3>Cảnh báo cần xử lý</h3>${findingRows || `<p class="sub">Không có cảnh báo nào.</p>`}</div><div><h3>Đề xuất từ Kvis</h3>${recRows || `<p class="sub">Chưa có đề xuất cần xử lý.</p>`}</div></div></section>`;
 }
 
 async function render() {
@@ -1555,48 +1561,48 @@ async function render() {
   const transitionNotice = workstation.current_task_id === "cv2" && tasks.find((t) => t.task_id === "cv1")?.status === "COMPLETED"
     ? `<div class="callout info" role="status"><b>CV1 hoàn tất.</b> Quy trình đã chuyển sang CV2 — Dock & Time-slot Allocation. Tiếp tục xếp Dock và khung giờ.</div>` : "";
   const pendDisc = o.pending_disc;
-  const discBanner = pendDisc ? `<div class="callout bad"><b>⚠ CẢNH BÁO ĐỐI CHIẾU LỆCH PO (${esc(pendDisc.disc_no)}):</b> Phát hiện ${(pendDisc.mismatches || []).length} chỉ tiêu không trùng khớp Phiếu Mua Hàng (thực giao ${num(pendDisc.actual_qty)}/${num(pendDisc.po_qty)} ${esc(o.unit || "thùng")}, hỏng ${num(pendDisc.dmg_qty)}). Hồ sơ đã chuyển sang <b>Nhóm 2 (Lưu kho)</b> thẩm định và ra quyết định cuối cùng.</div>` : "";
+  const discBanner = pendDisc ? `<div class="callout bad"><b>Hồ sơ lệch PO (${esc(pendDisc.disc_no)}):</b> Có ${(pendDisc.mismatches || []).length} chỉ tiêu không khớp (thực giao ${num(pendDisc.actual_qty)}/${num(pendDisc.po_qty)} ${esc(o.unit || "thùng")}, hỏng ${num(pendDisc.dmg_qty)}). Đang chờ bộ phận <b>Lưu kho</b> quyết định.</div>` : "";
   const issues = discBanner || (o.status === "pending" && (!workstation.order.asn_no || !workstation.order.asn_exp || !workstation.order.dock)
-    ? `<div class="callout warn">PO còn điều kiện cần xử lý trước khi hoàn tất bước hiện tại.</div>` : `<div class="callout ok">Không có cảnh báo blocking từ workflow hiện tại. ${o.status === "received" ? "Hàng đã tiếp nhận tại Dock và bàn giao Nhóm 2 (Lưu kho) bố trí kệ." : ""}</div>`);
+    ? `<div class="callout warn">Cần hoàn thiện chứng từ ASN / lịch cửa Dock trước khi tiếp tục.</div>` : `<div class="callout ok">${o.status === "received" ? "Đơn đã tiếp nhận tại Dock và bàn giao Lưu kho xếp kệ." : "Chứng từ và điều kiện tiếp nhận đều hợp lệ."}</div>`);
   const queueHtml = workstationQueue.map((item) => `<button class="ws-queue-item ${item.id === o.id ? "selected" : ""}" onclick="wsChoose(${item.id})">
     <div class="ws-queue-top"><b>${esc(item.po_no)}</b><span class="tag ${item.priority === "urgent" ? "bad" : "info"}">${item.priority === "urgent" ? "Khẩn" : "Chuẩn"}</span></div>
     <div>${esc(item.supplier)} · ${esc(item.sku)}</div><div class="ws-muted">${num(item.qty)} ${esc(item.unit)} · ETA ${esc(item.eta || "-")}</div>
-    <div class="ws-progress"><span style="width:${wsProgress(item)}%"></span></div><div class="ws-queue-bottom"><span>${wsProgress(item)}% · ${esc(item.plan_status || item.status)}</span><span>${item.work_session_status === "ACTIVE" ? "ACTIVE" : item.work_session_status === "PAUSED" ? "PAUSED" : "NEW"}</span></div>
-    ${item.warning ? `<small class="ws-warning">⚠ ${esc(item.warning)}</small>` : ""}</button>`).join("");
+    <div class="ws-progress"><span style="width:${wsProgress(item)}%"></span></div><div class="ws-queue-bottom"><span>${wsProgress(item)}% · ${esc(STEP_LABEL[item.plan_status] || WS_PO_VI[item.status] || item.status)}</span><span>${item.work_session_status === "ACTIVE" ? "Đang mở" : item.work_session_status === "PAUSED" ? "Tạm dừng" : "Mới"}</span></div>
+    ${item.warning ? `<small class="ws-warning">${esc(item.warning)}</small>` : ""}</button>`).join("");
   const taskHtml = WS_TASKS.map(([id, label]) => {
     const t = tasks.find((x) => x.task_id === id); const status = t?.status || "PENDING";
-    return `<div class="ws-task ${id === active[0] ? "active" : ""}"><span class="ws-task-dot ${status.toLowerCase()}"></span><span>${label}</span><small>${status}</small></div>`;
+    return `<div class="ws-task ${id === active[0] ? "active" : ""}"><span class="ws-task-dot ${status.toLowerCase()}"></span><span>${label}</span><small>${WS_ST_VI[status] || status}</small></div>`;
   }).join("");
   const notes = esc(workstation.draft?.notes || "");
   const kvisHistory = wsKvisHistory(o.id);
-  const kvisSeverity = o.status === "rejected" ? ["CRITICAL", "bad"]
-    : o.status === "pending" && (!o.asn_no || !o.asn_exp || !o.dock) ? ["WARNING", "warn"] : ["INFO", "info"];
+  const kvisSeverity = o.status === "rejected" ? ["Nghiêm trọng", "bad"]
+    : o.status === "pending" && (!o.asn_no || !o.asn_exp || !o.dock) ? ["Cần lưu ý", "warn"] : ["Bình thường", "info"];
   const headerActions = `<div class="ws-toolbar">${can("vision.scan") && can("po.create") ? `<button class="btn ghost" onclick="poScan()">Nhập PO bằng camera</button>` : ""}${can("po.create") ? `<button class="btn" onclick="poAdd('manual')">+ Tạo PO</button>` : ""}</div>`;
   const poRejs = rejs.filter((r) => r.po_id === o.id);
-  const endActions = `<div class="ws-end-actions"><button class="btn sm ghost" onclick="poPrint(${o.id})">In phiếu & Tem</button><button class="btn sm ghost" onclick="poPrintSlip(${o.id})">In Phiếu nhập 01-VT</button><button class="btn sm ghost" onclick="poExport(${o.id})">Xuất thông tin PO</button>${poRejs.length ? `<button class="btn sm ghost" onclick="poPrintReject(${poRejs[0].id})">In biên bản RTV</button><button class="btn sm ghost" onclick="poOpenRejectPth(${poRejs[0].id})">Phiếu trả NCC 04-TH</button>` : ""}</div>`;
+  const endActions = `<div class="ws-end-actions"><button class="btn sm ghost" onclick="poPrint(${o.id})">In phiếu & Tem</button><button class="btn sm ghost" onclick="poPrintSlip(${o.id})">In Phiếu nhập 01-VT</button><button class="btn sm ghost" onclick="poExport(${o.id})">Xuất CSV PO</button>${poRejs.length ? `<button class="btn sm ghost" onclick="poPrintReject(${poRejs[0].id})">Biên bản RTV</button><button class="btn sm ghost" onclick="poOpenRejectPth(${poRejs[0].id})">Phiếu trả NCC 04-TH</button>` : ""}</div>`;
   const kvisPanel = `<aside class="ws-kvis ${kvisMode === "expanded" ? "ws-kvis-expanded" : "ws-kvis-compact"}">
-    <div class="ws-panel-title"><div><h2>Kvis Assistant</h2><p>PO context: ${esc(o.po_no)}</p></div><span class="kvis-mark">K</span></div>
-    <div class="ws-kvis-context"><span>Active Task</span><b>${esc(active[1])}</b><span>PO status</span><b>${esc(o.status.toUpperCase())}</b><span>Severity</span><b class="tag ${kvisSeverity[1]}">${kvisSeverity[0]}</b></div>
-    ${kvisMode === "compact" ? `<div class="ws-kvis-compact-summary"><h3>Conclusion</h3><p>${esc(wsKvisSummary(o.id))}</p><small>${kvisHistory.length ? `${Math.ceil(kvisHistory.length / 2)} lượt hội thoại riêng cho PO này` : "Chưa có hội thoại"}</small></div><button class="btn ws-kvis-expand" onclick="wsToggleKvis()">Expand Conversation</button>`
-      : `<div id="wsKvisMessages" class="ws-kvis-messages" aria-live="polite">${wsKvisMessagesHtml(kvisHistory)}</div><div class="ws-kvis-composer"><textarea id="wsKvisQuestion" rows="3" maxlength="1000" placeholder="Hỏi về PO, ASN, Dock, QC hoặc Receiving…"></textarea><div class="ws-kvis-composer-actions"><small>Context: ${esc(o.po_no)}</small><button class="btn" onclick="wsAskKvis()">Gửi câu hỏi</button><button class="btn ghost" onclick="wsToggleKvis()">Thu gọn</button></div></div>`}
+    <div class="ws-panel-title"><div><h2>Trợ lý Kvis</h2><p>Đang xem ${esc(o.po_no)}</p></div><span class="kvis-mark">K</span></div>
+    <div class="ws-kvis-context"><span>Bước hiện tại</span><b>${esc(active[1])}</b><span>Trạng thái PO</span><b>${esc(WS_PO_VI[o.status] || o.status)}</b><span>Mức cảnh báo</span><b class="tag ${kvisSeverity[1]}">${kvisSeverity[0]}</b></div>
+    ${kvisMode === "compact" ? `<div class="ws-kvis-compact-summary"><h3>Tóm tắt</h3><p>${esc(wsKvisSummary(o.id))}</p><small>${kvisHistory.length ? `${Math.ceil(kvisHistory.length / 2)} lượt trao đổi cho đơn này` : "Chưa có trao đổi"}</small></div><button class="btn ghost ws-kvis-expand" onclick="wsToggleKvis()">Expand Conversation</button>`
+      : `<div id="wsKvisMessages" class="ws-kvis-messages" aria-live="polite">${wsKvisMessagesHtml(kvisHistory)}</div><div class="ws-kvis-composer"><textarea id="wsKvisQuestion" rows="3" maxlength="1000" placeholder="Hỏi về PO, ASN, lịch Dock hoặc tiếp nhận…"></textarea><div class="ws-kvis-composer-actions"><small>${esc(o.po_no)}</small><button class="btn sm" onclick="wsAskKvis()">Gửi</button><button class="btn sm ghost" onclick="wsToggleKvis()">Thu gọn</button></div></div>`}
   </aside>`;
   return `${wsAiPanel(analysis, recommendations, aiError, pos)}<div class="inbound-workstation ${kvisMode === "expanded" ? "ws-layout-kvis-expanded" : "ws-layout-kvis-compact"}">
-    <aside class="ws-queue"><div class="ws-panel-title"><div><h2>Order Queue</h2><p>${workstationQueue.length} PO · chuyển không reload trang</p></div><span class="ws-live-dot">LIVE</span></div>
-      <input class="ws-search" placeholder="Tìm PO, NCC, SKU…" oninput="wsFilterQueue()"><select id="wsQueueFilter" class="ws-search" onchange="wsFilterQueue()"><option value="all">Tất cả trạng thái</option><option value="khẩn">Ưu tiên khẩn</option><option value="active">Session ACTIVE</option><option value="paused">Session PAUSED</option><option value="new">Chưa mở session</option></select>
+    <aside class="ws-queue"><div class="ws-panel-title"><div><h2>Danh sách PO</h2><p>${workstationQueue.length} đơn mua hàng</p></div><span class="ws-live-dot">Trực tiếp</span></div>
+      <input class="ws-search" placeholder="Tìm PO, NCC, SKU…" oninput="wsFilterQueue()"><select id="wsQueueFilter" class="ws-search" onchange="wsFilterQueue()"><option value="all">Tất cả trạng thái</option><option value="khẩn">Ưu tiên khẩn</option><option value="đang mở">Đang xử lý</option><option value="tạm dừng">Đang tạm dừng</option><option value="mới">Chưa mở</option></select>
       <div class="ws-queue-list">${queueHtml}</div></aside>
-    <main class="ws-main"><div class="ws-order-head"><div><div class="eyebrow">INBOUND WORKSTATION · ${esc(active[1])}</div><h1>${esc(o.po_no)}</h1><p>${esc(o.name)} · ${esc(o.supplier)} · ${esc(o.sku)}</p></div><div><div class="ws-save"><span id="wsSaveState">${workstationSaveState}</span><span class="tag ${o.status === "received" ? "ok" : "info"}">${esc(o.status === "received" ? "COMPLETED" : o.status.toUpperCase())}</span></div>${headerActions}</div></div>
-      <div class="ws-summary"><div><span>Quantity</span><b>${num(o.qty)} ${esc(o.unit)}</b></div><div><span>Expected arrival</span><b>${esc(o.eta || "-")}</b></div><div><span>ASN</span><b>${esc(o.asn_no || "Chưa có")}</b></div><div><span>Dock</span><b>${esc(o.dock || "Chưa xếp")}</b></div></div>
-      <section class="ws-card"><div class="ws-section-head"><div><h2>Workflow progress</h2><p>Active task: <b>${active[1]}</b></p></div><strong>${wsProgress(o)}%</strong></div><div class="ws-task-list">${taskHtml}</div></section>
-      <section class="ws-card ws-active-task"><div class="ws-section-head"><div><span class="tag info">ACTIVE TASK</span><h2>${active[1]}</h2><p>${active[2]}</p></div>${wsTaskAction(o, active[0])}</div>${transitionNotice}${issues}<label class="ws-label">Operator notes / draft state <span id="wsSaveStateInline">${workstationSaveState}</span></label><textarea class="ws-draft" oninput="wsDraftInput(this)" placeholder="Ghi chú xử lý sẽ tự động lưu…">${notes}</textarea></section>
-      <section class="ws-card"><div class="ws-section-head"><div><h2>Validation & evidence</h2><p>Business validation vẫn chạy ở backend trước khi hoàn tất task.</p></div><button class="btn sm ghost" onclick="run(async()=>{const r=await api('/inbound/workstation/sessions/${workstation.id}/tasks/${active[0]}/validate','POST'); if(!r.valid) throw new Error(r.message)}, 'Validation đạt')">Validate task</button></div><div class="ws-evidence"><span>ASN readiness <b>${o.asn_no && o.asn_exp ? "Ready" : "Missing"}</b></span><span>Dock readiness <b>${o.dock && o.slot_time ? "Ready" : "Missing"}</b></span><span>Area/QC <b>${o.area_ready ? "Ready" : "Pending"}</b></span></div>${endActions}</section>
+    <main class="ws-main"><div class="ws-order-head"><div><div class="eyebrow">Nhập hàng · ${esc(active[1])}</div><h1>${esc(o.po_no)}</h1><p>${esc(o.name)} · ${esc(o.supplier)} · ${esc(o.sku)}</p></div><div><div class="ws-save"><span id="wsSaveState">${workstationSaveState}</span><span class="tag ${o.status === "received" ? "ok" : (o.status === "rejected" ? "bad" : "info")}">${esc(WS_PO_VI[o.status] || o.status)}</span></div>${headerActions}</div></div>
+      <div class="ws-summary"><div><span>Số lượng đặt</span><b>${num(o.qty)} ${esc(o.unit)}</b></div><div><span>Ngày dự kiến</span><b>${esc(o.eta || "-")}</b></div><div><span>Mã ASN</span><b>${esc(o.asn_no || "Chưa có")}</b></div><div><span>Cửa Dock</span><b>${esc(o.dock || "Chưa xếp")}</b></div></div>
+      <section class="ws-card"><div class="ws-section-head"><div><h2>Tiến độ tiếp nhận</h2><p>Đang ở bước: <b>${active[1]}</b></p></div><strong>${wsProgress(o)}%</strong></div><div class="ws-task-list">${taskHtml}</div></section>
+      <section class="ws-card ws-active-task"><div class="ws-section-head"><div><span class="tag info">Bước hiện tại</span><h2>${active[1]}</h2><p>${active[2]}</p></div>${wsTaskAction(o, active[0])}</div>${transitionNotice}${issues}<label class="ws-label">Ghi chú xử lý <span id="wsSaveStateInline">${workstationSaveState}</span></label><textarea class="ws-draft" oninput="wsDraftInput(this)" placeholder="Nhập ghi chú xử lý cho đơn này…">${notes}</textarea></section>
+      <section class="ws-card"><div class="ws-section-head"><div><h2>Điều kiện &amp; Chứng từ</h2><p>Rà soát điều kiện trước khi chuyển bước tiếp theo</p></div><button class="btn sm ghost" onclick="run(async()=>{const r=await api('/inbound/workstation/sessions/${workstation.id}/tasks/${active[0]}/validate','POST'); if(!r.valid) throw new Error(r.message)}, 'Đạt đủ điều kiện')">Kiểm tra điều kiện</button></div><div class="ws-evidence"><span>Chứng từ ASN <b>${o.asn_no && o.asn_exp ? "Đầy đủ" : "Còn thiếu"}</b></span><span>Lịch cửa Dock <b>${o.dock && o.slot_time ? "Đã chốt" : "Chưa xếp"}</b></span><span>Mặt bằng &amp; QC <b>${o.area_ready ? "Sẵn sàng" : "Chưa xác nhận"}</b></span></div>${endActions}</section>
     </main>
     ${kvisPanel}
   </div>
   <div class="card" style="margin-top:16px">
     <div class="head card-head">
-      <div><h2>Biên bản Từ chối tại Dock (RTV: ${rejs.length}) &amp; Phiếu Trả Hàng NCC (Mẫu 04 - TH: ${supRets.length})</h2>
-        <p class="sub">Đối chiếu &amp; lập biểu mẫu hoàn trả hàng cho Nhà cung cấp (Nợ 331 / Có 1561)</p></div>
-      ${can("ret.manage") ? `<button class="btn sm ghost" onclick="poCreateSupReturnModal()">+ Lập Phiếu Trả Hàng NCC (Mẫu 04 - TH)</button>` : ""}
+      <div><h2>Biên bản từ chối tại Dock (${rejs.length}) &amp; Phiếu trả hàng NCC (${supRets.length})</h2>
+        <p class="sub">Theo dõi biên bản RTV và lập Phiếu Trả Hàng Mẫu 04-TH (Nợ 331 / Có 1561)</p></div>
+      ${can("ret.manage") ? `<button class="btn sm ghost" onclick="poCreateSupReturnModal()">+ Lập Phiếu trả hàng NCC (04-TH)</button>` : ""}
     </div>
     ${rejs.length ? table(["Số RTV", "PO / NCC", "Loại & SL", "Lý do hiện trường", "Biểu mẫu*"], rejs.slice(0, 12).map((r) => `<tr>
       <td><b>${esc(r.rej_no)}</b><small>${dmyt(r.created_at)}</small></td>

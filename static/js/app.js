@@ -52,7 +52,7 @@ function sideMenu() {
     const applyCollapse = (collapsed) => {
       document.body.classList.toggle("side-collapsed", collapsed);
       topToggle.setAttribute("aria-expanded", String(!collapsed));
-      if (topTxt) topTxt.textContent = collapsed ? "» Mở menu trái" : "« Thu gọn menu";
+      if (topTxt) topTxt.textContent = collapsed ? "Mở menu" : "Thu gọn";
       try { localStorage.setItem("sideCollapsed", collapsed ? "1" : "0"); } catch { /* bỏ qua */ }
       // Kích hoạt resize để canvas 3D (Three.js) hoặc bảng rộng tự co giãn theo chiều ngang mới
       setTimeout(() => window.dispatchEvent(new Event("resize")), 260);

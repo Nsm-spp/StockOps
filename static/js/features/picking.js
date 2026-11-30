@@ -188,12 +188,12 @@ async function pkScanStop(plId, pickId, override = null) {
     playBeep(true);
     scanFlash = "ok";
     if (res.pl_done) {
-      toast("✓ Hoàn tất toàn bộ Pick List! Hàng đã tự động chuyển sang Bàn đóng gói (CV3).");
+      toast("Hoàn tất Pick List — đơn đã chuyển sang bàn đóng gói.");
       tab = "cv3";
     } else if (res.so_done) {
-      toast("✓ Đã lấy đủ 100% đơn — tiếp tục chặng kế tiếp trên lộ trình S-Shape!");
+      toast("Đã lấy đủ đơn — chuyển sang chặng kế tiếp.");
     } else {
-      toast(`✓ Quét xác nhận +${qty} thùng hợp lệ`);
+      toast(`Đã xác nhận +${qty} thùng`);
     }
     window.route();
   } catch (e) {
@@ -263,12 +263,12 @@ async function pkVerifyScan(soId, override = null) {
     packLockReason = "";
     playBeep(true);
     toast(res.done
-      ? `✓ Đủ 100% (${res.verified}/${res.total} thùng) — Đã mở khóa chọn vật tư, cân nặng & in nhãn A6!`
-      : `✓ Đã quét xác thực ${res.verified}/${res.total} thùng`);
+      ? `Đã xác thực đủ ${res.verified}/${res.total} thùng — sẵn sàng đóng gói và in nhãn A6.`
+      : `Đã xác thực ${res.verified}/${res.total} thùng`);
     window.route();
   } catch (e) {
     playBeep(false);
-    packLockReason = e.message || "Phát hiện quét sai sản phẩm hoặc vượt số lượng đơn hàng!";
+    packLockReason = e.message || "Phát hiện quét sai sản phẩm hoặc vượt số lượng đơn hàng.";
     toast(packLockReason, false);
     window.route();
   }
@@ -314,7 +314,7 @@ async function pkCompletePack(soId) {
   try {
     const res = await api(`/packing/orders/${soId}/complete`, "POST", { material_code, weight_kg, tracking_code });
     playBeep(true);
-    toast(`✓ Hoàn tất đóng gói! Mã vận đơn ${res.tracking_code} đã chuyển sang Nhóm 4 (Xuất kho).`);
+    toast(`Hoàn tất đóng gói. Mã vận đơn ${res.tracking_code} đã chuyển sang Xuất kho.`);
     activePackSoId = null;
     window.route();
   } catch (e) {
@@ -367,7 +367,7 @@ function pkPrintA6(soId) {
       @media print { body { background: #fff; padding: 0; } .noprint { display: none; } }
     </style></head><body>
     <div class="noprint" style="text-align:center;margin-bottom:10px">
-      <button onclick="window.print()" style="padding:8px 18px;font-weight:700;cursor:pointer;background:#123a7a;color:#fff;border:0;border-radius:6px">🖨 In bộ 2 nhãn nhiệt A6 (Packing Slip + Shipping Label)</button>
+      <button onclick="window.print()" style="padding:8px 18px;font-weight:600;cursor:pointer;background:#123a7a;color:#fff;border:0;border-radius:6px">In bộ 2 nhãn nhiệt A6 (Packing Slip + Shipping Label)</button>
     </div>
 
     <!-- TRANG 1: PHIẾU ĐÓNG GÓI (PACKING SLIP) -->
@@ -445,21 +445,21 @@ async function render() {
   const cPacked = orders.filter((o) => o.pack_status === "packed" || o.status === "shipping");
   const cIssue = orders.filter((o) => o.pack_status === "issue");
 
-  // Thanh Pipeline 5 giai đoạn trực quan bấm nhảy nhanh giữa các công đoạn
+  // Thanh tiến độ 5 giai đoạn
   const pipeline = `<div class="pk-pipe">
-    <button type="button" class="pk-step ${tab === "cv1" ? "on" : ""}" onclick="pkTab('cv1')"><span>1. Chờ soạn hàng</span><b>${cWaitPick.length}</b><small>Lập Pick List FEFO</small></button>
-    <button type="button" class="pk-step ${tab === "cv2" ? "on" : ""}" onclick="pkTab('cv2')"><span>2. Đang lấy hàng</span><b>${cPicking.length}</b><small>Quét kệ &amp; SKU (S-Shape)</small></button>
-    <button type="button" class="pk-step ${tab === "cv3" ? "on" : ""}" onclick="pkTab('cv3')"><span>3. Chờ đóng gói</span><b>${cWaitPack.length}</b><small>Chuyển về Bàn đóng gói</small></button>
-    <button type="button" class="pk-step ${tab === "cv3" ? "on" : ""}" onclick="pkTab('cv3')"><span>4. Đang đóng gói</span><b>${cPacking.length}</b><small>Scan-to-Verify &amp; Cân</small></button>
-    <button type="button" class="pk-step ${tab === "cv5" ? "on" : ""}" onclick="pkTab('cv5')"><span>5. Đã đóng gói</span><b>${cPacked.length}</b><small>Sẵn sàng bàn giao Xuất</small></button>
-    <button type="button" class="pk-step bad ${cIssue.length ? "has-err" : ""}" onclick="pkTab('cv5')"><span>⚠ Báo lỗi / QC</span><b>${cIssue.length}</b><small>Cần xử lý / đổi hàng</small></button>
+    <button type="button" class="pk-step ${tab === "cv1" ? "on" : ""}" onclick="pkTab('cv1')"><span>1. Chờ soạn</span><b>${cWaitPick.length}</b><small>Lập Pick List FEFO</small></button>
+    <button type="button" class="pk-step ${tab === "cv2" ? "on" : ""}" onclick="pkTab('cv2')"><span>2. Đang lấy hàng</span><b>${cPicking.length}</b><small>Quét kệ &amp; SKU</small></button>
+    <button type="button" class="pk-step ${tab === "cv3" ? "on" : ""}" onclick="pkTab('cv3')"><span>3. Chờ đóng gói</span><b>${cWaitPack.length}</b><small>Đã chuyển về bàn</small></button>
+    <button type="button" class="pk-step ${tab === "cv3" ? "on" : ""}" onclick="pkTab('cv3')"><span>4. Đang đóng gói</span><b>${cPacking.length}</b><small>Đối chiếu &amp; cân kiện</small></button>
+    <button type="button" class="pk-step ${tab === "cv5" ? "on" : ""}" onclick="pkTab('cv5')"><span>5. Đã đóng gói</span><b>${cPacked.length}</b><small>Chờ bàn giao xuất</small></button>
+    <button type="button" class="pk-step bad ${cIssue.length ? "has-err" : ""}" onclick="pkTab('cv5')"><span>Báo lỗi / QC</span><b>${cIssue.length}</b><small>Cần kiểm tra đổi hàng</small></button>
   </div>`;
 
   const tabs = `<div class="tabs">
-    <button class="${tab === "cv1" ? "on" : ""}" onclick="pkTab('cv1')">CV1: Hàng chờ &amp; Tạo Pick List (${cWaitPick.length})</button>
-    <button class="${tab === "cv2" ? "on" : ""}" onclick="pkTab('cv2')">CV2: Thực thi lấy hàng tại kệ (${pls.filter((p) => p.status === "picking").length})</button>
-    <button class="${tab === "cv3" ? "on" : ""}" onclick="pkTab('cv3')">CV3 &amp; CV4: Bàn đóng gói &amp; In nhãn A6 (${cWaitPack.length + cPacking.length})</button>
-    <button class="${tab === "cv5" ? "on" : ""}" onclick="pkTab('cv5')">CV5: Giám sát Cut-off SLA &amp; Năng suất</button>
+    <button class="${tab === "cv1" ? "on" : ""}" onclick="pkTab('cv1')">1. Hàng chờ &amp; Pick List (${cWaitPick.length})</button>
+    <button class="${tab === "cv2" ? "on" : ""}" onclick="pkTab('cv2')">2. Lấy hàng tại kệ (${pls.filter((p) => p.status === "picking").length})</button>
+    <button class="${tab === "cv3" ? "on" : ""}" onclick="pkTab('cv3')">3. Đóng gói &amp; Nhãn A6 (${cWaitPack.length + cPacking.length})</button>
+    <button class="${tab === "cv5" ? "on" : ""}" onclick="pkTab('cv5')">4. Giám sát Cut-off &amp; Năng suất</button>
   </div>`;
 
   let bodyHtml = "";
@@ -507,7 +507,7 @@ async function render() {
           <small>Cut-off <b>${esc(o.cutoff_slot || "16:00")}</b> · Hạn ${dmy(o.due)}${o.tote_code ? ` · ${esc(o.tote_code)}` : ""}</small>
           ${o.audit_status === "returned" ? `<div class="callout bad" style="margin:4px 0 0;padding:4px 8px;font-size:.78rem"><b>Xuất kho trả về:</b> ${esc(o.audit_note || "Cần đổi lô đúng chuẩn % HSD")}</div>` : ""}</td>
         <td><b>${esc(o.customer)}</b><small>${esc(CH_META[o.channel] || o.channel)} · Tuyến ${esc(o.route_zone || "Q1")}</small></td>
-        <td><b>${esc(o.sku)}</b> ${esc(o.name)}<small>${esc(STORE[o.storage] || o.storage)}${o.fragile ? " · 🍷 Dễ vỡ" : ""}</small></td>
+        <td><b>${esc(o.sku)}</b> ${esc(o.name)}<small>${esc(STORE[o.storage] || o.storage)}${o.fragile ? " · Dễ vỡ" : ""}</small></td>
         <td class="r"><b>${num(o.qty)}</b><small>${esc(o.unit || "thùng")}</small></td>
         <td><span class="tag ${scls}">${slb}</span>${o.tracking_code ? `<small>${esc(o.tracking_code)}</small>` : ""}</td>
         <td class="r">${acts}</td>
@@ -516,30 +516,30 @@ async function render() {
 
     bodyHtml = `${can("so.pick") ? `<div class="card">
       <div class="head card-head">
-        <div><h2>CV1: Lập Lệnh Lấy Hàng (Pick List) theo lộ trình FEFO &amp; S-Shape</h2>
-          <p class="sub">Chọn phương thức, tích đơn hàng chờ và phân công nhân viên lấy hàng (Picker)</p></div>
+        <div><h2>Lập lệnh lấy hàng (Pick List)</h2>
+          <p class="sub">Chọn phương thức, tích đơn hàng chờ và phân công nhân viên lấy hàng</p></div>
         <div class="tools">
           <button class="btn sm ghost" onclick="pkSelectAllNew(true)">Chọn đơn Hỏa tốc</button>
-          <button class="btn sm ghost" onclick="pkSelectAllNew(false)">Chọn tất cả chờ soạn (${cWaitPick.length})</button>
+          <button class="btn sm ghost" onclick="pkSelectAllNew(false)">Chọn tất cả (${cWaitPick.length})</button>
         </div>
       </div>
       ${modeCards}
       <div class="tools" style="margin-top:12px;flex-wrap:wrap">
-        <label style="margin:0;min-width:210px">Nhân viên lấy hàng (Picker)
+        <label style="margin:0;min-width:210px">Nhân viên lấy hàng
           <select id="pkAssignee">${(pickers.length ? pickers : [{ name: me?.name || "Nhân viên soạn" }]).map((p) => `<option value="${esc(p.name)}">${esc(p.name)}${p.username ? ` (${esc(p.username)})` : ""}</option>`).join("")}</select>
         </label>
-        ${pickMode === "zone" ? `<label style="margin:0;min-width:170px">Khu vực phụ trách
+        ${pickMode === "zone" ? `<label style="margin:0;min-width:170px">Khu vực
           <select id="pkZoneFilter"><option value="">Tất cả khu</option><option value="DRY">Kho khô (DRY)</option><option value="COS">Mỹ phẩm (COS)</option><option value="CHL">Kho mát (CHL)</option><option value="FRZ">Kho đông (FRZ)</option></select>
         </label>` : ""}
         <button class="btn" style="margin-top:18px" ${pickedValidIds.length ? "" : "disabled"} onclick="pkCreateList()">
-          Phát hành Pick List (${pickedValidIds.length} đơn · ${pickMode.toUpperCase()})
+          Tạo Pick List (${pickedValidIds.length} đơn · ${pickMode.toUpperCase()})
         </button>
       </div>
     </div>` : ""}
     <div class="card">
-      <div class="head card-head"><h2>Danh sách Đơn bán hàng (SO) đang xử lý (${orders.length})</h2>
-        <span class="sub">Tự động xếp ưu tiên: Hỏa tốc → Giao trong ngày → Tiêu chuẩn</span></div>
-      ${table(["", "Đơn hàng & Cut-off", "Khách hàng & Kênh", "Sản phẩm", "SL*", "Trạng thái Nhóm 3", "Thao tác*"], orderRows)}
+      <div class="head card-head"><h2>Đơn bán hàng đang xử lý (${orders.length})</h2>
+        <span class="sub">Ưu tiên: Hỏa tốc → Trong ngày → Tiêu chuẩn</span></div>
+      ${table(["", "Đơn hàng & Cut-off", "Khách hàng & Kênh", "Sản phẩm", "SL*", "Trạng thái", "Thao tác*"], orderRows)}
     </div>`;
 
   // ===== TAB CV2: THỰC THI LẤY HÀNG TẠI KỆ (MOBILE-FIRST GUIDED SCAN) =====
@@ -564,51 +564,54 @@ async function render() {
       const guidedCard = curStop ? `<div id="pkGuidedCard" class="card pk-guide ${scanFlash === "err" ? "pk-shake" : ""}">
         <div class="head card-head">
           <div>
-            <span class="tag info">CHẶNG ${curStop.step}/${stops.length} · ${esc(curStop.phase)}</span>
-            <h2 style="margin-top:6px">Tới kệ <span class="loc">${esc(curStop.loc)}</span> (${esc(curStop.spot)}) — Bỏ vào giỏ <b>${esc(curStop.tote_code || curStop.so_no)}</b></h2>
-            <p class="sub">Mã vạch kệ: <code>${esc(curStop.bin_code)}</code> · Đơn <b>${esc(curStop.so_no)}</b> (${esc(curStop.customer)})</p>
+            <span class="tag info">Chặng ${curStop.step}/${stops.length} · ${esc(curStop.phase)}</span>
+            <h2 style="margin-top:6px">Kệ <span class="loc">${esc(curStop.loc)}</span> (${esc(curStop.spot)}) — Giỏ <b>${esc(curStop.tote_code || curStop.so_no)}</b></h2>
+            <p class="sub">Mã kệ: <code>${esc(curStop.bin_code)}</code> · Đơn <b>${esc(curStop.so_no)}</b> (${esc(curStop.customer)})</p>
           </div>
           <div class="tools">
-            <button type="button" class="btn sm ghost" onclick="pkFillCorrectStop('${esc(curStop.loc)}','${esc(curStop.sku)}',${curStop.qty - curStop.picked_qty})">⚡ Điền mã chuẩn</button>
-            ${can("vision.scan") ? `<button type="button" class="btn sm ghost" onclick="pkCameraScan('pkScanSku')">📷 Quét SKU (CV)</button>` : ""}
+            ${can("vision.scan") ? `<button type="button" class="btn sm ghost" onclick="pkCameraScan('pkScanSku')">Quét SKU (Camera)</button>` : ""}
           </div>
         </div>
         <div class="pk-stop-meta">
           <div><small>Sản phẩm cần lấy</small><b>${esc(curStop.sku)} — ${esc(curStop.name)}</b><small>Barcode: ${esc(curStop.barcode || curStop.sku)}</small></div>
-          <div><small>Lô FEFO bắt buộc</small><b>${esc(curStop.batch_no)}</b><small>HSD: ${dmy(curStop.exp)}</small></div>
-          <div><small>Tiến độ chặng</small><b>${num(curStop.picked_qty)} / ${num(curStop.qty)} thùng</b><small>Còn cần lấy: ${num(curStop.qty - curStop.picked_qty)}</small></div>
+          <div><small>Lô FEFO</small><b>${esc(curStop.batch_no)}</b><small>HSD: ${dmy(curStop.exp)}</small></div>
+          <div><small>Tiến độ chặng</small><b>${num(curStop.picked_qty)} / ${num(curStop.qty)} thùng</b><small>Còn lại: ${num(curStop.qty - curStop.picked_qty)}</small></div>
         </div>
         ${can("so.pick") ? `<div class="pk-scan-grid">
-          <label>Bước 1 — Quét mã vạch Kệ (Bin Barcode)
-            <input id="pkScanBin" placeholder="Vd: ${esc(curStop.loc)} hoặc ${esc(curStop.bin_code)}" value="${esc(curStop.loc)}">
+          <label>Mã kệ (Bin Barcode)
+            <input id="pkScanBin" placeholder="Vd: ${esc(curStop.loc)}" value="${esc(curStop.loc)}">
           </label>
-          <label>Bước 2 — Quét mã vạch Sản phẩm (SKU / EAN)
+          <label>Mã sản phẩm (SKU / EAN)
             <input id="pkScanSku" placeholder="Vd: ${esc(curStop.sku)}" value="${esc(curStop.sku)}">
           </label>
-          <label>Bước 3 — SL thực lấy
+          <label>SL thực lấy
             <input id="pkScanQty" type="number" min="1" max="${curStop.qty - curStop.picked_qty}" value="${curStop.qty - curStop.picked_qty}">
           </label>
         </div>
         <div class="tools" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap">
+          <button type="button" class="btn sm red" onclick='pkOpenIssueModal(${activePl.id}, ${JSON.stringify(curStop).replaceAll("'", "&#39;")})'>Báo sự cố tại kệ</button>
+          <button type="button" class="btn ok" onclick="pkScanStop(${activePl.id}, ${curStop.pick_id})">Xác nhận lấy hàng (+${curStop.qty - curStop.picked_qty})</button>
+        </div>
+        <details class="pk-sim">
+          <summary>Mô phỏng quét mã / kiểm thử sai lệch</summary>
           <div class="tools">
+            <button type="button" class="btn sm ghost" onclick="pkFillCorrectStop('${esc(curStop.loc)}','${esc(curStop.sku)}',${curStop.qty - curStop.picked_qty})">Điền mã chuẩn</button>
             <button type="button" class="btn sm ghost" onclick="pkScanStop(${activePl.id}, ${curStop.pick_id}, {bin_code:'SAI-99', sku_code:'${esc(curStop.sku)}', qty:1})">Thử quét nhầm kệ</button>
             <button type="button" class="btn sm ghost" onclick="pkScanStop(${activePl.id}, ${curStop.pick_id}, {bin_code:'${esc(curStop.loc)}', sku_code:'SKU-SAI-999', qty:1})">Thử quét nhầm SKU</button>
-            <button type="button" class="btn sm red" onclick='pkOpenIssueModal(${activePl.id}, ${JSON.stringify(curStop).replaceAll("'", "&#39;")})'>⚠ Báo sự cố tại kệ</button>
           </div>
-          <button type="button" class="btn ok" onclick="pkScanStop(${activePl.id}, ${curStop.pick_id})">✓ Xác nhận quét lấy hàng (+${curStop.qty - curStop.picked_qty})</button>
-        </div>` : ""}
-      </div>` : `<div class="callout ok">✓ Pick List <b>${esc(activePl.pick_no)}</b> đã hoàn tất lấy 100% các chặng! Chuyển sang <b>CV3 &amp; CV4: Bàn đóng gói</b> để Scan-to-Verify &amp; in nhãn A6.</div>`;
+        </details>` : ""}
+      </div>` : `<div class="callout ok">Pick List <b>${esc(activePl.pick_no)}</b> đã hoàn tất. Chuyển sang mục <b>Đóng gói &amp; Nhãn A6</b> để đối chiếu và đóng thùng.</div>`;
 
       const stopRows = stops.map((s) => {
         const isDone = s.picked_qty >= s.qty;
         const isCur = curStop && curStop.pick_id === s.pick_id;
-        return `<tr style="${isCur ? "background:#eff6ff" : ""}">
+        return `<tr style="${isCur ? "background:var(--primary-bg)" : ""}">
           <td><b>#${s.step}</b></td>
           <td>${loc(s.zone, s.bin)}<small>${esc(s.spot)} · ${esc(s.phase)}</small></td>
           <td><b>${esc(s.so_no)}</b><small>Giỏ ${esc(s.tote_code || "-")} · ${esc(s.customer)}</small></td>
           <td><b>${esc(s.sku)}</b> ${esc(s.name)}<small>Lô ${esc(s.batch_no)} · HSD ${dmy(s.exp)}</small></td>
           <td class="r"><b>${num(s.picked_qty)} / ${num(s.qty)}</b></td>
-          <td>${isDone ? `<span class="tag ok">✓ Đã lấy</span>` : (isCur ? `<span class="tag info">▶ Đang tới kệ</span>` : `<span class="tag warn">Chờ lấy</span>`)}${s.issue_reason ? `<small style="color:var(--bad)">${esc(s.issue_reason)}</small>` : ""}</td>
+          <td>${isDone ? `<span class="tag ok">Đã lấy</span>` : (isCur ? `<span class="tag info">Đang lấy</span>` : `<span class="tag warn">Chờ lấy</span>`)}${s.issue_reason ? `<small style="color:var(--bad)">${esc(s.issue_reason)}</small>` : ""}</td>
         </tr>`;
       }).join("");
 
@@ -648,20 +651,20 @@ async function render() {
 
       const lockBanner = packLockReason ? `<div class="pk-lock-banner">
         <div>
-          <h3>🚨 CẢNH BÁO ĐỎ — BÀN ĐÓNG GÓI ĐÃ KHÓA TẠM THỜI</h3>
+          <h3>Bàn đóng gói đang tạm khóa do sai lệch quét mã</h3>
           <p>${esc(packLockReason)}</p>
         </div>
-        <button type="button" class="btn" style="background:#fff;color:#b91c1c" onclick="pkUnlockPack()">Tôi đã kiểm tra lại — Mở khóa bàn đóng gói</button>
+        <button type="button" class="btn red" onclick="pkUnlockPack()">Đã kiểm tra — Mở khóa</button>
       </div>` : "";
 
       const leftCol = `<div class="card">
         <div class="head card-head">
-          <div><span class="tag info">CV3 · SCAN-TO-VERIFY</span>
+          <div><span class="tag info">Quét đối chiếu (Scan-to-Verify)</span>
             <h2 style="margin-top:4px">Đơn ${esc(curSo.so_no)} — ${esc(curSo.customer)}</h2>
             <p class="sub">Giỏ ${esc(curSo.tote_code || "-")} · Cut-off ${esc(curSo.cutoff_slot || "16:00")} · ${esc(STORE[curSo.storage] || curSo.storage)}</p></div>
-          <span class="tag ${allVerified ? "ok" : "warn"}">${allVerified ? "✓ Đủ 100% SL" : `Còn thiếu ${remQty} thùng`}</span>
+          <span class="tag ${allVerified ? "ok" : "warn"}">${allVerified ? "Đủ 100% SL" : `Thiếu ${remQty} thùng`}</span>
         </div>
-        ${hbar("Tiến độ quét đối chiếu 100%", Math.round((verQty / Math.max(1, curSo.qty)) * 100), `${verQty}/${curSo.qty} thùng`, allVerified ? "ok" : "info")}
+        ${hbar("Tiến độ đối chiếu", Math.round((verQty / Math.max(1, curSo.qty)) * 100), `${verQty}/${curSo.qty} thùng`, allVerified ? "ok" : "info")}
         <div style="margin:12px 0">
           ${table(["Sản phẩm & Barcode", "Lô FEFO", "Cần đóng*", "Đã quét*"], (curSo.picks || []).map((k) => `<tr>
             <td><b>${esc(curSo.sku)}</b> ${esc(curSo.name)}<small>EAN: ${esc(curSo.barcode || curSo.sku)}</small></td>
@@ -671,7 +674,7 @@ async function render() {
           </tr>`).join(""))}
         </div>
         ${can("so.pack") && !allVerified ? `<div class="pk-scan-grid" style="grid-template-columns:1.6fr .7fr">
-          <label>Quét mã SKU / Barcode sản phẩm
+          <label>Mã SKU / Barcode sản phẩm
             <input id="pkPackSku" value="${esc(curSo.sku)}" ${packLockReason ? "disabled" : ""} placeholder="Quét hoặc nhập ${esc(curSo.sku)}">
           </label>
           <label>SL quét
@@ -680,42 +683,47 @@ async function render() {
         </div>
         <div class="tools" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap">
           <div class="tools">
-            ${can("vision.scan") ? `<button type="button" class="btn sm ghost" ${packLockReason ? "disabled" : ""} onclick="pkCameraScan('pkPackSku')">📷 Quét CV</button>` : ""}
-            <button type="button" class="btn sm ghost" onclick="pkVerifyScan(${curSo.id}, {sku_code:'SKU-NHAM-999', qty:1})">Thử quét nhầm SKU</button>
-            <button type="button" class="btn sm ghost" onclick="pkVerifyScan(${curSo.id}, {sku_code:'${esc(curSo.sku)}', qty:${remQty + 5}})">Thử quét dư SL</button>
+            ${can("vision.scan") ? `<button type="button" class="btn sm ghost" ${packLockReason ? "disabled" : ""} onclick="pkCameraScan('pkPackSku')">Quét Camera</button>` : ""}
             <button type="button" class="btn sm red" onclick="pkPackQcFail(${curSo.id}, '${esc(curSo.so_no)}')">Báo lỗi QC</button>
           </div>
-          <button type="button" class="btn ok" ${packLockReason ? "disabled" : ""} onclick="pkVerifyScan(${curSo.id})">✓ Quét xác thực</button>
-        </div>` : `<div class="callout ok">✓ Đã quét xác thực 100% đúng mã hàng và số lượng! Mời hoàn tất vật tư, cân kiện và in nhãn nhiệt A6 ở cột bên phải.</div>`}
+          <button type="button" class="btn ok" ${packLockReason ? "disabled" : ""} onclick="pkVerifyScan(${curSo.id})">Xác thực quét</button>
+        </div>
+        <details class="pk-sim">
+          <summary>Mô phỏng quét sai / kiểm thử khóa bàn đóng gói</summary>
+          <div class="tools">
+            <button type="button" class="btn sm ghost" onclick="pkVerifyScan(${curSo.id}, {sku_code:'SKU-NHAM-999', qty:1})">Thử quét nhầm SKU</button>
+            <button type="button" class="btn sm ghost" onclick="pkVerifyScan(${curSo.id}, {sku_code:'${esc(curSo.sku)}', qty:${remQty + 5}})">Thử quét dư SL</button>
+          </div>
+        </details>` : `<div class="callout ok">Đã đối chiếu đủ 100% số lượng. Hoàn tất chọn vật tư, cân kiện và in nhãn A6 bên phải.</div>`}
       </div>`;
 
       const rightCol = `<div class="card">
         <div class="head card-head">
-          <div><span class="tag ${allVerified ? "ok" : ""}">CV4 · ĐÓNG GÓI &amp; NHÃN A6</span>
-            <h2 style="margin-top:4px">Vật tư, Cân điện tử &amp; Vận đơn</h2></div>
-          <button type="button" class="btn sm ghost" onclick="pkPrintA6(${curSo.id})">🖨 In 2 trang A6</button>
+          <div><span class="tag ${allVerified ? "ok" : ""}">Đóng gói &amp; Nhãn A6</span>
+            <h2 style="margin-top:4px">Vật tư, Cân nặng &amp; Vận đơn</h2></div>
+          <button type="button" class="btn sm ghost" onclick="pkPrintA6(${curSo.id})">In nhãn A6</button>
         </div>
         <div class="callout info" style="margin-bottom:10px">
-          <b>Gợi ý vật tư thông minh:</b> ${curSo.storage === "chilled" || curSo.storage === "frozen" ? "Hàng lạnh → ưu tiên Thùng xốp + Đá gel (ICE-BOX)." : (curSo.fragile ? "Hàng dễ vỡ → ưu tiên Thùng chống sốc (BOX-M/L) + tem 🍷." : "Hàng tiêu chuẩn → chọn thùng phù hợp tải trọng.")}
+          <b>Gợi ý vật tư:</b> ${curSo.storage === "chilled" || curSo.storage === "frozen" ? "Hàng lạnh — dùng thùng xốp + đá gel (ICE-BOX)." : (curSo.fragile ? "Hàng dễ vỡ — dùng thùng chống sốc (BOX-M/L)." : "Chọn thùng phù hợp tải trọng kiện hàng.")}
         </div>
-        <label>Chọn vật tư đóng gói (tự động trừ tồn kho vật tư khi chốt)
+        <label>Vật tư đóng gói (tự trừ tồn khi hoàn tất)
           <select id="pkMatCode">${mats.map((m) => `<option value="${esc(m.code)}" ${m.code === recMat ? "selected" : ""}>${esc(m.code)} · ${esc(m.name)} (${esc(m.dims)}, tối đa ${m.max_kg}kg — tồn ${num(m.stock)})</option>`).join("")}</select>
         </label>
         <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:8px">
           <label style="margin:0">Trọng lượng sau đóng gói (kg)
             <input id="pkWeight" type="number" step="0.01" min="0.1" value="${estKg}">
           </label>
-          <button type="button" class="btn ghost" onclick="pkWeighScale(${curSo.id})">⚖ Đọc cân điện tử</button>
+          <button type="button" class="btn ghost" onclick="pkWeighScale(${curSo.id})">Đọc cân</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:8px">
-          <label style="margin:0">Quét lại mã vận đơn (Tracking Code) vừa in để chốt
+          <label style="margin:0">Mã vận đơn (Tracking Code)
             <input id="pkTracking" value="${esc(defTrk)}" placeholder="Vd: ${esc(defTrk)}">
           </label>
           <button type="button" class="btn ghost" onclick="pkGenTracking('${esc(curSo.so_no)}')">Quét vận đơn</button>
         </div>
         <div class="tools" style="margin-top:14px;justify-content:flex-end">
-          <button type="button" class="btn ghost" onclick="pkPrintA6(${curSo.id})">🖨 Xem &amp; In nhãn nhiệt A6</button>
-          ${can("so.pack") ? `<button type="button" class="btn ok" ${allVerified && !packLockReason ? "" : "disabled"} onclick="pkCompletePack(${curSo.id})">✓ Hoàn tất đóng gói &amp; Chuyển Xuất kho</button>` : ""}
+          <button type="button" class="btn ghost" onclick="pkPrintA6(${curSo.id})">Xem &amp; In nhãn A6</button>
+          ${can("so.pack") ? `<button type="button" class="btn ok" ${allVerified && !packLockReason ? "" : "disabled"} onclick="pkCompletePack(${curSo.id})">Hoàn tất đóng gói</button>` : ""}
         </div>
       </div>`;
 
@@ -741,7 +749,7 @@ async function render() {
           <div><small>Đóng gói</small><br><b>${c.packing}</b></div>
           <div><small>Đã xong</small><br><b style="color:var(--ok)">${c.done}</b></div>
         </div>
-        ${risk ? `<div class="callout bad" style="margin:8px 0 0;padding:6px 8px;font-size:.78rem">⚠ Còn ${pending} đơn chưa đóng gói xong sát giờ Cut-off (${c.issue} lỗi)!</div>` : ""}
+        ${risk ? `<div class="callout bad" style="margin:8px 0 0;padding:6px 8px;font-size:.78rem">Còn ${pending} đơn chưa đóng gói sát giờ Cut-off (${c.issue} lỗi).</div>` : ""}
       </div>`;
     }).join("");
 
@@ -754,39 +762,39 @@ async function render() {
 
     const matRows = mats.map((m) => `<tr>
       <td><b>${esc(m.code)}</b> · ${esc(m.name)}<small>${esc(m.dims)} · tối đa ${m.max_kg} kg</small></td>
-      <td>${m.for_cold ? `<span class="tag info">❄️ Giữ nhiệt</span>` : ""} ${m.for_fragile ? `<span class="tag warn">🍷 Chống sốc</span>` : ""}</td>
+      <td>${m.for_cold ? `<span class="tag info">Giữ nhiệt</span>` : ""} ${m.for_fragile ? `<span class="tag warn">Chống sốc</span>` : ""}</td>
       <td class="r"><b>${num(m.stock)}</b></td>
       <td class="r">${num(m.min_stock)}</td>
-      <td>${m.stock <= m.min_stock ? `<span class="tag bad">Sắp hết vật tư</span>` : `<span class="tag ok">Đủ dùng</span>`}</td>
+      <td>${m.stock <= m.min_stock ? `<span class="tag bad">Sắp hết</span>` : `<span class="tag ok">Đủ dùng</span>`}</td>
     </tr>`).join("");
 
     const issueRows = issues.map((i) => `<tr>
       <td>${dmyt(i.created_at)}</td>
       <td><b>${esc(i.so_no || "-")}</b><small>${i.zone && i.bin ? `${esc(i.zone)}-${String(i.bin).padStart(2, "0")}` : "Bàn đóng gói"}</small></td>
       <td>${esc(i.reason)}<small>Cần ${num(i.expected_qty)} · Thực tế ${num(i.actual_qty)}</small></td>
-      <td><span class="tag ${i.status === "resolved" ? "ok" : "bad"}">${i.status === "resolved" ? "Đã đổi kệ dự phòng" : "Đang mở / Chờ xử lý"}</span></td>
+      <td><span class="tag ${i.status === "resolved" ? "ok" : "bad"}">${i.status === "resolved" ? "Đã đổi kệ dự phòng" : "Đang mở"}</span></td>
       <td>${esc(i.created_by || "-")}</td>
     </tr>`).join("");
 
     bodyHtml = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;margin-bottom:14px">${cutCards}</div>
       <div class="kpis">
-        ${kpi("Order Cycle Time TB", `${sla.avg_cycle_min} phút`, "Từ lúc lấy hàng đến khi chốt đóng gói")}
-        ${kpi("Tỷ lệ chính xác (Accuracy)", `${sla.accuracy_rate}%`, "Đơn hoàn tất không phát sinh sự cố")}
-        ${kpi("Pick List đã phát hành", pls.length, `${pls.filter((p) => p.status === "completed").length} hoàn tất`)}
-        ${kpi("Sự cố ghi nhận", issues.length, `${issues.filter((i) => i.status === "open").length} sự cố đang mở`)}
+        ${kpi("Thời gian xử lý TB", `${sla.avg_cycle_min} phút`, "Từ lấy hàng đến hoàn tất đóng gói")}
+        ${kpi("Tỷ lệ chính xác", `${sla.accuracy_rate}%`, "Đơn hoàn tất không phát sinh lỗi")}
+        ${kpi("Pick List đã lập", pls.length, `${pls.filter((p) => p.status === "completed").length} hoàn tất`)}
+        ${kpi("Sự cố ghi nhận", issues.length, `${issues.filter((i) => i.status === "open").length} đang mở`)}
       </div>
       <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:14px">
-        <div class="card"><h2>Năng suất nhân viên (Picker)</h2>${table(["Nhân viên", "Số Pick List*", "Hoàn tất*", "Tỷ lệ*"], staffRows)}</div>
-        <div class="card"><h2>Tồn kho vật tư đóng gói (Pack Materials)</h2>${table(["Vật tư & Kích thước", "Đặc tính", "Tồn kho*", "Định mức*", "Trạng thái"], matRows)}</div>
+        <div class="card"><h2>Năng suất nhân viên</h2>${table(["Nhân viên", "Pick List*", "Hoàn tất*", "Tỷ lệ*"], staffRows)}</div>
+        <div class="card"><h2>Tồn kho vật tư đóng gói</h2>${table(["Vật tư & Kích thước", "Đặc tính", "Tồn kho*", "Định mức*", "Trạng thái"], matRows)}</div>
       </div>
-      <div class="card"><h2>Nhật ký sự cố tại kệ &amp; lỗi QC bàn đóng gói</h2>
-        ${table(["Thời điểm", "Đơn / Vị trí", "Chi tiết sự cố", "Trạng thái", "Người báo"], issueRows)}</div>`;
+      <div class="card"><h2>Nhật ký sự cố lấy hàng &amp; QC</h2>
+        ${table(["Thời điểm", "Đơn / Vị trí", "Chi tiết", "Trạng thái", "Người báo"], issueRows)}</div>`;
   }
 
   return `<div class="head">
-      <div><h1>Soạn hàng &amp; Đóng gói (Nhóm 3 · CV1–CV5)</h1>
-        <p class="sub">Lập Pick List FEFO (Single/Batch/Zone) → Quét kệ S-Shape → Scan-to-Verify chống sai sót → Vật tư, Cân &amp; In nhãn nhiệt A6 → Giám sát Cut-off SLA</p></div>
-      <div class="tools">${can("so.create") ? `<button class="btn" onclick="pkNewOrder()">+ Tạo đơn bán (SO)</button>` : ""}</div>
+      <div><h1>Soạn hàng &amp; Đóng gói</h1>
+        <p class="sub">Lập Pick List FEFO, quét lấy hàng tại kệ, đóng gói và in nhãn vận chuyển A6</p></div>
+      <div class="tools">${can("so.create") ? `<button class="btn" onclick="pkNewOrder()">+ Tạo đơn bán</button>` : ""}</div>
     </div>
     ${pipeline}${tabs}${bodyHtml}`;
 }
