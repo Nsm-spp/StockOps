@@ -105,13 +105,15 @@ def api_outbound_board():
 
     # Toàn bộ đơn đã soạn trở đi (phục vụ tương thích, tra cứu lịch sử giao & in Phiếu Xuất Kho Mẫu 02-VT)
     view = request.args.get("view", "active")
-    order_status_sql = "" if view == "history" else "AND s.status IN ('picked', 'shipping')"
     veh_map = {v["plate"]: v["driver"] for v in vehicles}
-    all_orders = rows(
-        con,
-        f"""SELECT s.*, p.sku, p.name, p.unit, p.pack, p.storage, p.price FROM sos s JOIN products p ON p.id=s.product_id
-           WHERE s.status NOT IN ('new', 'cancelled') {order_status_sql} ORDER BY s.id DESC""",
-    )
+    sel_sql = "SELECT s.*, p.sku, p.name, p.unit, p.pack, p.storage, p.price FROM sos s JOIN products p ON p.id=s.product_id"
+    if view == "history":
+        all_orders = rows(con, f"{sel_sql} WHERE s.status NOT IN ('new', 'cancelled') ORDER BY s.id DESC")
+    else:
+        # Chế độ active: giữ toàn bộ đơn đang xử lý (picked, shipping) + 20 đơn đã giao gần nhất để in 02-VT / lập 04-TH
+        active_orders = rows(con, f"{sel_sql} WHERE s.status IN ('picked', 'shipping') ORDER BY s.id DESC")
+        recent_done = rows(con, f"{sel_sql} WHERE s.status='delivered' ORDER BY s.id DESC LIMIT 20")
+        all_orders = sorted(active_orders + recent_done, key=lambda o: o["id"], reverse=True)
     so_ids = [o["id"] for o in all_orders]
     picks_by_so = {i: [] for i in so_ids}
     if so_ids:

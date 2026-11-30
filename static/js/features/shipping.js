@@ -113,7 +113,7 @@ function obAuditModal(soId) {
         <ul class="list">${q.lots.map((l) => `<li><b>Lô ${esc(l.batch_no)}</b> · ${loc(l.zone, l.bin)} · <b>${num(l.qty)} thùng</b>
           <small>HSD ${dmy(l.exp)} (còn ${l.left_days} ngày = <b>${l.shelf_pct}%</b>) — ${l.ok_channel ? `<span class="tag ok">Đạt kênh</span>` : `<span class="tag bad">Dưới chuẩn ${q.min_shelf_pct}%</span>`}</small></li>`).join("") || "<li>Chưa có lô đóng gói</li>"}</ul>
         <h3 style="margin-top:12px">Bộ chứng từ</h3>
-        <ul class="list">${q.docs.map((d) => `<li style="padding:4px 0">${d.ready ? "✓" : "✗"} ${esc(d.name)}${d.warn ? `<small style="color:var(--bad)">${esc(d.warn)}</small>` : ""}</li>`).join("")}</ul>
+        <ul class="list">${q.docs.map((d) => `<li style="padding:4px 0"><span class="tag ${d.ready ? "ok" : "bad"}" style="margin-right:6px">${d.ready ? "Đủ" : "Thiếu"}</span>${esc(d.name)}${d.warn ? `<small style="color:var(--bad)">${esc(d.warn)}</small>` : ""}</li>`).join("")}</ul>
       </div>
     </div>
     <div class="tools" style="margin:8px 0">
@@ -609,7 +609,7 @@ function obCreateSoModal(mode = "manual") {
   const cOpts = (b.customers || []).map((c) => `<option value="${esc(c.name)}" data-ch="${c.channel}" data-pct="${c.min_shelf_pct}" data-rt="${c.route_zone}">${esc(c.name)} — ${CH_NAME[c.channel]} · ${c.route_zone}</option>`).join("");
   const pOpts = prods.map((p) => `<option value="${p.id}">${esc(p.sku)} · ${esc(p.name)} (Tồn ${num(p.stock)})</option>`).join("");
 
-  openModal(`<h2>Chặng 1A · Tạo đơn xuất (SO) — Chặn tồn 100% từ cổng</h2>
+  openModal(`<h2>Tạo đơn bán (SO)</h2>
     <div class="tabs" style="margin-top:8px">
       <button class="${mode === "manual" ? "on" : ""}" onclick="obCreateSoModal('manual')">Nhập tay theo kênh khách</button>
       <button class="${mode === "upload" ? "on" : ""}" onclick="obCreateSoModal('upload')">Upload / Bóc tách đơn tự động</button>
@@ -624,7 +624,7 @@ function obCreateSoModal(mode = "manual") {
       <div class="tools" style="margin-bottom:8px">
         <input type="file" id="csvFile" accept=".xlsx,.csv,.txt" style="flex:1">
         <button type="button" class="btn sm ghost" onclick="obDownloadTemplate()">Tải mẫu Excel (.csv)</button>
-        <button type="button" class="btn sm ghost" onclick="obFillSample()">Nạp đơn mẫu demo</button>
+        <button type="button" class="btn sm ghost" onclick="obFillSample()">Điền mẫu nhanh</button>
       </div>
       <label>Nội dung đơn khách hàng (mỗi dòng: Khách hàng, Tên/Mã hàng, Số lượng, Hạn giao)
         <textarea id="rawOrd" rows="4" placeholder="Siêu thị An Phú, Sữa tươi 1L, 50, 2026-11-30"></textarea></label>
@@ -673,7 +673,7 @@ async function obRunParse(fileObj = null) {
     const okCount = parsedRows.filter((r) => r.ok).length;
     document.getElementById("parseOut").innerHTML = table(
       ["Khách / Kênh", "SKU chuẩn hóa", "SL*", "Khả dụng*", "Độ tin cậy & Cảnh báo"],
-      parsedRows.map((r) => `<tr style="${r.confidence === "low" || !r.ok ? "background:#fffbeb" : ""}">
+      parsedRows.map((r) => `<tr style="${r.confidence === "low" || !r.ok ? "background:var(--warn-bg)" : ""}">
         <td><b>${esc(r.customer || "-")}</b><small>${esc(r.channel || "")} ≥${r.min_shelf_pct || 40}% · ${esc(r.route_zone || "")}</small></td>
         <td><b>${esc(r.sku)}</b><small>${esc(r.product_name || r.raw)}</small></td>
         <td class="r">${num(r.qty)}</td><td class="r">${num(r.av)}</td>
@@ -764,10 +764,10 @@ function renderLifo2d(t) {
       ${can("so.ship") ? `<div class="tools">
         <select id="chgVeh" style="min-height:32px;padding:4px 8px">${vehOpts}</select>
         <button class="btn sm ghost" onclick="obSafetyTest(${t.id}, document.getElementById('chgVeh').value, false)">Kiểm tra / Đổi xe</button>
-        <button class="btn sm ghost" onclick="obSafetyTest(${t.id}, '${esc(t.plate)}', true)">Thử xếp kèm Mỹ phẩm</button>
+        <button class="btn sm ghost" onclick="obSafetyTest(${t.id}, '${esc(t.plate)}', true)">Kiểm tra xếp chung Mỹ phẩm</button>
       </div>` : ""}
     </div>
-    ${p.warnings.length ? p.warnings.map((w) => `<div class="callout ${w.level}">${esc(w.msg)}</div>`).join("") : `<div class="callout ok">✓ Safety Guard: Đạt chuẩn nhiệt độ xe, tải trọng và không nhiễm chéo hóa mỹ phẩm.</div>`}
+    ${p.warnings.length ? p.warnings.map((w) => `<div class="callout ${w.level}">${esc(w.msg)}</div>`).join("") : `<div class="callout ok">Safety Guard: Đạt chuẩn nhiệt độ xe, tải trọng và không nhiễm chéo hóa mỹ phẩm.</div>`}
     <div class="truck-grid">
       <div style="display:grid;place-items:center;padding:8px;background:var(--raised);border-radius:var(--r-sm);font-size:.75rem;color:var(--text-2);font-weight:600">ĐẦU XE<br>(Giao sau<br>xếp sâu)</div>
       ${bays.map((bay) => {
@@ -838,10 +838,10 @@ async function render() {
         ${can("ret.manage") && o.status === "delivered" ? `<button class="btn sm ghost" onclick="obCreateReturnModal(${o.id})">+ Khách trả (04-TH)</button>` : ""}
       </div></td></tr>`).join("");
 
-    content = `<div class="card"><div class="head card-head"><h2>Bảng Hàng đợi kiểm duyệt (Ready-to-Ship Queue từ Nhóm 3)</h2>
+    content = `<div class="card"><div class="head card-head"><h2>Hàng đợi kiểm duyệt xuất kho</h2>
         </div>
         ${table(["SO / Khách & Kênh", "Hàng hóa", "Đủ 100%", "Check HSD kênh", "Hạn SLA", "Trạng thái / Cảnh báo", ""], qRows)}</div>
-      <div class="card"><h2>Đơn đang giao & Lịch sử đã giao (e-POD &amp; Biểu mẫu xuất/hoàn)</h2>${table(["Đơn", "Hàng hóa", "Xe", "Trạng thái", "Đúng hạn / e-POD", "Chứng từ*"], histRows)}</div>`;
+      <div class="card"><h2>Đơn đang giao &amp; Đã giao gần đây</h2>${table(["Đơn", "Hàng hóa", "Xe", "Trạng thái", "Đúng hạn / e-POD", "Chứng từ*"], histRows)}</div>`;
   } else if (tab === "m2") {
     const ck = b.cost_kpi;
     const readyNoTrip = b.ready_queue.filter((q) => q.so.audit_status === "approved" && !q.so.trip_id);
@@ -878,8 +878,8 @@ async function render() {
           ${table(["Đơn", "Tuyến / Nhiệt độ", "SL*", "SLA"], readyRows)}</div>
         <div class="card"><h2>Danh sách Chuyến xe (Bấm để xem sơ đồ LIFO 2D)</h2>${tripCards}</div>
       </div>
-      <div class="card"><h2>Trình xem Sơ đồ xếp tải 2D (LIFO Load Planner) & Safety Guard</h2>${renderLifo2d(selTrip)}</div>
-      <div class="card"><div class="head card-head"><h2>Lịch biểu Cửa xuất (Dock Schedule Timeline · 06:00–18:00)</h2>
+      <div class="card"><h2>Sơ đồ xếp tải 2D (LIFO) &amp; An toàn xếp hàng</h2>${renderLifo2d(selTrip)}</div>
+      <div class="card"><div class="head card-head"><h2>Lịch cửa xuất (X1–X4 · 06:00–18:00)</h2>
         ${can("so.ship") ? `<button class="btn sm" onclick="run(() => api('/outbound/schedule-docks', 'POST'), 'Đã tự động xếp lịch cửa xuất không chồng chéo')">Tự động xếp lịch Dock</button>` : ""}</div>
         ${renderDockGantt(b.trips)}</div>`;
   } else if (tab === "m3") {
@@ -903,7 +903,7 @@ async function render() {
         ${hbar("Quét đối chiếu lên xe (bắt buộc 100% mới mở khóa xuất cổng)", pct, pct + "%", full ? "top-v" : "warn")}
         <div class="tools" style="margin-top:10px">
           ${t.orders.map((o) => `<button class="btn sm ghost" onclick="obScan(${t.id}, '${esc(o.so_no)}')" ${o.scanned_qty >= o.qty ? "disabled" : ""}>Quét QR ${esc(o.so_no)} (${o.scanned_qty}/${o.qty})</button>`).join("")}
-          <button class="btn sm red" onclick="obScan(${t.id}, 'SO-NHAM-999')">Thử quét nhầm kiện</button>
+          <button class="btn sm red" onclick="obScan(${t.id}, 'SO-NHAM-999')">Kiểm tra quét sai mã</button>
           ${can("so.ship") ? `<button class="btn sm ok" style="margin-left:auto" ${full ? "" : "disabled title='Khóa cứng khi chưa quét đủ 100% kiện'"} onclick="run(() => api('/outbound/trips/${t.id}/dispatch', 'POST', {}), 'Đã xác nhận xuất cổng & trừ tồn kho thật')">Xác nhận Xuất cổng</button>` : ""}
         </div></div>`;
     }).join("") : `<div class="empty">Chưa có chuyến nào đang tại Dock bốc xếp (vào Mục 2 → bấm "Chốt lệnh & Bốc xếp")</div>`;
@@ -922,12 +922,12 @@ async function render() {
         </div>
         <div class="card"><div class="head card-head"><h2>Giám sát nhiệt độ thùng xe & Cảnh báo bất thường</h2>
           <div class="tools">
-            ${can("so.deliver") ? `<button class="btn sm ghost" onclick="run(() => api('/outbound/trips/${t.id}/alert', 'POST', {mode:'sim_fault'}), 'Đã mô phỏng sự cố tăng nhiệt thùng xe')">Mô phỏng hỏng lốc lạnh</button>` : ""}
+            ${can("so.deliver") ? `<button class="btn sm ghost" onclick="run(() => api('/outbound/trips/${t.id}/alert', 'POST', {mode:'sim_fault'}), 'Đã mô phỏng sự cố tăng nhiệt thùng xe')">Giả lập sự cố nhiệt thùng xe</button>` : ""}
           </div></div>
           ${tempChartSvg(ti)}
           ${ti.has_anomaly ? `<div class="callout bad" style="margin-top:8px"><b>Cảnh báo bất thường nhiệt độ thùng xe:</b> Đang <b>${ti.latest_temp}°C</b> (ngoài dải ${ti.tmin}..${ti.tmax}°C)${ti.mins_to_spoil ? ` — <b>Còn ~${ti.mins_to_spoil} phút trước khi chạm ngưỡng hỏng</b>` : ""}. Bảo toàn giá trị lô hàng: <b>${vnd(t.cargo_val)}</b>.
             <div class="tools" style="margin-top:8px"><button class="btn sm red" onclick="run(() => api('/outbound/trips/${t.id}/alert', 'POST', {mode:'notify'}), 'Đã phát lệnh khẩn tới Tài xế & Quản lý kho')">Gửi lệnh khẩn tới Tài xế & Quản lý</button></div></div>`
-            : `<div class="callout ok" style="margin-top:8px">✓ Nhiệt độ thùng xe ổn định (${ti.latest_temp}°C). Đợt tăng ngắn khi mở cửa dỡ hàng được hệ thống phân loại là an toàn (không báo động giả).</div>`}
+            : `<div class="callout ok" style="margin-top:8px">Nhiệt độ thùng xe ổn định (${ti.latest_temp}°C). Đợt tăng ngắn khi mở cửa dỡ hàng được hệ thống phân loại là an toàn (không báo động giả).</div>`}
         </div>
       </div>`;
     }).join("") : `<div class="card empty">Hiện chưa có chuyến xe nào đang chạy trên đường (In-Transit)</div>`;
@@ -976,4 +976,4 @@ async function render() {
     ${tabs}${content}`;
 }
 
-export const page = { perm: ["so.ship", "so.deliver"], id: "ship", name: "Xuất kho", desc: "Đối chiếu, ghép chuyến, giao", icon: "ship", render };
+export const page = { perm: ["so.ship", "so.deliver"], id: "ship", name: "Xuất kho", desc: "Đối chiếu, ghép chuyến, giao", icon: "ship", wide: true, render };
